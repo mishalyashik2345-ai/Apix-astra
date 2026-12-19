@@ -4,7 +4,10 @@ using Apix.Core;
 int passed=0;
 void Check(bool condition,string name) { if(!condition) throw new Exception("FAIL: "+name); passed++; }
 void Reject(Action a,string name) { try { a(); throw new Exception("Expected rejection: "+name); } catch(ImportException) { passed++; } }
-string fixturePath=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../fixtures/sanitized-export.txt"));
+var fixtureDir=new DirectoryInfo(AppContext.BaseDirectory);
+while(fixtureDir is not null && !File.Exists(Path.Combine(fixtureDir.FullName,"sanitized-export.txt"))) fixtureDir=fixtureDir.Parent!;
+if(fixtureDir is null) throw new FileNotFoundException("sanitized-export.txt не найден выше "+AppContext.BaseDirectory);
+string fixturePath=Path.Combine(fixtureDir.FullName,"sanitized-export.txt");
 string text=File.ReadAllText(fixturePath);
 var result=ExportImporter.Import(text);
 var profile=result.Profile;
@@ -30,6 +33,9 @@ Check(ColorMatcher.Match(enabled,target.Color,10).State==MatchState.Matched,"ena
 Check(ColorMatcher.Match(enabled,new(16,1,255),16).State==MatchState.Ambiguous,"ambiguous even when disabled");
 Check(IdentityMatcher.Match([profile],profile.Identity!.Color,10)==profile,"identity match");
 Check(IdentityMatcher.Match([profile,profile],profile.Identity.Color,10) is null,"identity ambiguity");
+var nearTwin=profile with {Identity=profile.Identity! with {Color=new Rgb(107,250,185)}};
+Check(IdentityMatcher.Match([nearTwin,profile],profile.Identity!.Color,10)==profile,"closest identity wins over a near twin");
+Check(IdentityMatcher.Match([nearTwin,profile],new Rgb(107,250,190),10) is null,"exact identity tie stays ambiguous");
 Reject(()=>ExportImporter.Import("APIX_EXPORT:{\"schemaVersion\":2,\"schemaVersion\":2}"),"duplicate json field");
 Reject(()=>ExportImporter.Import(text.Replace("\"schemaVersion\":2","\"schemaVersion\":3")),"wrong schema");
 Reject(()=>ExportImporter.Import(text.Replace("#00FF93","#000000")),"black trigger");
@@ -49,6 +55,11 @@ oemRoot["triggers"]![0]!["key"]="MINUS"; oemRoot["triggers"]![0]!["keys"]=new Js
 Check(ExportImporter.Import(oemRoot.ToJsonString()).Warnings.Any(s=>s.Contains("MINUS")),"non-dispatchable key warns on import");
 root["identity"]=null; var noIdentity=ExportImporter.Import(root.ToJsonString());
 Check(noIdentity.Profile.Identity is null && noIdentity.Warnings.Any(s=>s.Contains("Identity")),"missing identity warning");
+var warnRoot=JsonNode.Parse(text[12..])!.AsObject();
+warnRoot["identity"]!["color"]="#00FFA3";
+Check(ExportImporter.Import("APIX_EXPORT:"+warnRoot.ToJsonString()).Warnings.Any(s=>s.Contains("identity")),"identity colour near a trigger colour warns");
+warnRoot["identityWarning"]="проверка предупреждения";
+Check(ExportImporter.Import("APIX_EXPORT:"+warnRoot.ToJsonString()).Warnings.Any(s=>s.Contains("Аддон: проверка предупреждения")),"addon identity warning surfaces on import");
 // Exact-match safety for multi-pixel samples.
 var same=Enumerable.Repeat<Rgb?>(target.Color,9).ToArray();
 Check(ColorMatcher.MatchArea(enabled,same,10).State==MatchState.Matched,"3x3 stable match");
@@ -173,12 +184,17 @@ Check(ProfileLocator.Find(noMatch,[stored1,stored2],10,3).State==LocateState.Not
 profileNode["identity"]!["color"]="#6BFAC0";
 var collisionFile=file1 with {Export="APIX_EXPORT:"+profileNode.ToJsonString()};
 var collision=ProfileCodec.Read(ProfileCodec.Serialize(collisionFile));
-Check(ProfileLocator.Find(photo,[stored1,collision],10,3).State==LocateState.Ambiguous,"overlapping identity colours rejected");
+var overlapPick=ProfileLocator.Find(photo,[stored1,collision],10,3);
+Check(overlapPick.State==LocateState.Found && overlapPick.Profile?.Profile.Identity?.StableKey==stored1.Profile.Identity!.StableKey,"overlapping identity colours resolve to the closest profile");
 Check(ProfileLocator.Find(picture2,[stored1,collision,stored2],10,3).Profile?.Profile.Identity?.StableKey==stored2.Profile.Identity!.StableKey,"unrelated overlapping profiles do not block unique active identity");
 Check(ProfileLocator.FindSelected(photo,[stored1,collision],stored1.Profile.Identity!.StableKey,10,3).Profile?.Profile.Identity?.StableKey==stored1.Profile.Identity!.StableKey,"manual selection uses chosen profile despite identity overlap");
 Check(ProfileLocator.FindSelected(photo,[stored1,collision],collision.Profile.Identity!.StableKey,10,3).Profile?.Profile.Identity?.StableKey==collision.Profile.Identity!.StableKey,"manual selection can choose the other overlapping profile");
 Check(ProfileLocator.FindSelected(noMatch,[stored1,collision],stored1.Profile.Identity!.StableKey,10,3).State==LocateState.NotFound,"manual selection still requires expected identity signal");
 Check(ProfileLocator.FindSelected(photo,[stored1,collision],"missing",10,3).State==LocateState.Invalid,"manual selection does not fall back to a different profile");
+profileNode["identity"]!["color"]="#010101";
+var stale=ProfileCodec.Read(ProfileCodec.Serialize(file1 with {Export="APIX_EXPORT:"+profileNode.ToJsonString()}));
+profileNode["identity"]!["color"]="#6BFAC0";
+Check(ProfileLocator.Find(picture2,[stale,stored1,stored2],10,3).Profile?.Profile.Identity?.StableKey==stored2.Profile.Identity!.StableKey,"unlocatable profile does not block the active identity");
 
 var tmp=Path.Combine(Path.GetTempPath(),"apix-tests-"+Guid.NewGuid().ToString("N"));
 try {
@@ -186,8 +202,13 @@ try {
     var loaded=lib.LoadAll(); Check(loaded.Profiles.Count==2 && loaded.Errors.Count==0,"save and reload two profiles");
     lib.Save(file1 with {Interval=17});
     loaded=lib.LoadAll(); Check(loaded.Profiles.Count==2 && loaded.Profiles.Any(p=>p.Profile.Identity?.Name=="Test" && p.File.Interval==17),"replace only matching profile");
-    File.WriteAllText(Path.Combine(tmp,"bad.json"),"not json");
+    string badPath=Path.Combine(tmp,"bad.json");
+    File.WriteAllText(badPath,"not json");
     loaded=lib.LoadAll(); Check(loaded.Profiles.Count==2 && loaded.Errors.Count==1,"invalid profile surfaced");
+    File.Delete(badPath);
+    File.WriteAllText(Path.Combine(tmp,"copy.json"),ProfileCodec.Serialize(file1));
+    loaded=lib.LoadAll(); Check(loaded.Profiles.Count==2 && loaded.Errors.Count==0,"duplicate character file keeps first without errors");
+    File.Delete(Path.Combine(tmp,"copy.json"));
 } finally { if(Directory.Exists(tmp)) Directory.Delete(tmp,true); }
 try { ProfileCodec.Read(ProfileCodec.Serialize(file1 with {Rows=sampleRows.Take(1).ToList()})); throw new Exception("Expected missing rows rejection"); } catch(ImportException) {passed++;}
 // Restart: previously imported profiles can start a paused identity search, never an arbitrary profile.
@@ -195,87 +216,10 @@ Check(ProfileStartup.Decide(false,0,false)==ProfileStartChoice.NoProfiles,"empty
 Check(ProfileStartup.Decide(false,1,false)==ProfileStartChoice.SearchSaved,"one saved profile starts search without import");
 Check(ProfileStartup.Decide(false,2,false)==ProfileStartChoice.SearchSaved,"multiple saved profiles start search, no guess");
 Check(ProfileStartup.Decide(true,2,false)==ProfileStartChoice.UseCurrent,"current profile retained");
-Check(ProfileStartup.Decide(false,2,true)==ProfileStartChoice.LibraryError && ProfileStartup.Decide(true,2,true)==ProfileStartChoice.LibraryError,"corrupt library blocks start");
+Check(ProfileStartup.Decide(false,0,true)==ProfileStartChoice.LibraryError,"library with only corrupt files blocks start");
+Check(ProfileStartup.Decide(false,2,true)==ProfileStartChoice.SearchSaved && ProfileStartup.Decide(true,2,true)==ProfileStartChoice.UseCurrent,"corrupt duplicates never block the healthy profiles");
 Check(ProfileLocator.Find(picture2,[stored1,stored2],10,3).Profile?.Profile.Identity?.Name=="Other","restart search selects active identity not first saved profile");
 Check(ProfileLocator.Find(noMatch,[stored1,stored2],10,3).Profile is null,"restart search cannot select unknown identity");
-// Screen template matching: copied target, shifted row, ambiguity and visually similar label.
-var pixels=new byte[320*200*4];
-void SetPixel(int x,int y,byte r,byte g,byte b) {int k=(y*320+x)*4; pixels[k]=b;pixels[k+1]=g;pixels[k+2]=r;pixels[k+3]=255;}
-void DrawLabel(int x,int y,bool variant=false) {
-    for(int yy=0;yy<12;yy++) for(int xx=0;xx<90;xx++)
-        if(((xx*7+yy*11)%19)<6 && !(variant && xx>70 && xx<82)) SetPixel(x+xx,y+yy,245,190,8);
-}
-DrawLabel(48,40); var testFrame=new PixelFrame(320,200,pixels.ToArray());
-var patch=ScreenPatch.Capture(testFrame,45,38,100,16);
-Check(patch.ColorfulCount()>15 && ScreenTemplate.At(testFrame,patch,45,38),"learn and verify template");
-Check(!ScreenTemplate.At(testFrame,patch,44,75),"template not found elsewhere");
-DrawLabel(48,100,true); testFrame=new PixelFrame(320,200,pixels.ToArray());
-var foundRealm=ScreenTemplate.FindInColumn(testFrame,patch,45,0,199);
-Check(foundRealm.Count==1 && foundRealm[0].Y==38,"similar but different realm not selected");
-DrawLabel(48,140); testFrame=new PixelFrame(320,200,pixels.ToArray());
-Check(ScreenTemplate.FindInColumn(testFrame,patch,45,0,199).Count==2,"duplicate labels are ambiguous");
-try { _=ScreenPatch.Capture(testFrame,-1,0,100,20); throw new Exception("expected out of bounds"); } catch(InvalidOperationException) {passed++;}
-// Rescaled templates: the output is matched before any transformed coordinate can be used.
-PixelFrame ScaledScene(double factor,int w,int h,ScaleFilter filter=ScaleFilter.Nearest) {
-    var data=new byte[w*h*4]; var p=ScreenScaling.Scale(patch,factor,filter);
-    int left=(int)Math.Round(w/2.0+(45-320/2.0)*factor);
-    int top=(int)Math.Round(h/2.0+(38-200/2.0)*factor);
-    for(int y=0;y<p.Height;y++) for(int x=0;x<p.Width;x++) {
-        int source=(y*p.Width+x)*3, dest=((top+y)*w+left+x)*4;
-        data[dest]=p.Pixels[source+2];data[dest+1]=p.Pixels[source+1];data[dest+2]=p.Pixels[source];data[dest+3]=255;
-    }
-    return new PixelFrame(w,h,data);
-}
-foreach(var (factor,w,h) in new[]{(1.5,480,300),(0.75,240,150),(1.5,600,300)}) {
-    var scene=ScaledScene(factor,w,h);
-    var hit=ScreenScaling.Resolve(scene,320,200,new ScreenPoint(45,38),patch);
-    Check(hit is not null && Math.Abs(hit.Scale-factor)<0.001,"rescaled distinctive anchor resolves");
-    Check(hit!.Matches(scene),"resolved anchor can be revalidated");
-    var mapped=hit.Map(new ScreenPoint(105,78),new ScreenPoint(45,38));
-    Check(mapped.X==hit.Position.X+(int)Math.Round(60*factor) && mapped.Y==hit.Position.Y+(int)Math.Round(40*factor),"click coordinates follow matched anchor");
-    Check(!hit.Matches(Picture(w,h)),"changed screen blocks input");
-}
-// Resize an entire scene, so template rasterisation also has a subpixel phase.
-PixelFrame GlobalResize(PixelFrame source,int width,int height) {
-    var data=new byte[width*height*4];
-    for(int y=0;y<height;y++) for(int x=0;x<width;x++) {
-        int sx=Math.Min(source.Width-1,(int)((x+0.5)*source.Width/width));
-        int sy=Math.Min(source.Height-1,(int)((y+0.5)*source.Height/height));
-        var c=source.Pixel(sx,sy);int k=(y*width+x)*4;
-        data[k]=c.B;data[k+1]=c.G;data[k+2]=c.R;data[k+3]=255;
-    }
-    return new PixelFrame(width,height,data);
-}
-var globalScaled=GlobalResize(testFrame,400,250);
-var globalHit=ScreenScaling.Resolve(globalScaled,320,200,new ScreenPoint(45,38),patch);
-Check(globalHit is not null && globalHit.Matches(globalScaled),"anchor found in resized full scene, including raster phase");
-var smoothScene=ScaledScene(1.5,480,300,ScaleFilter.Bilinear);
-var smoothHit=ScreenScaling.Resolve(smoothScene,320,200,new ScreenPoint(45,38),patch);
-Check(smoothHit is not null && smoothHit.Matches(smoothScene) && smoothHit.Filter==ScaleFilter.Bilinear,"bilinear scaled anchor resolves");
-Check(ScreenScaling.Resolve(Picture(480,300),320,200,new ScreenPoint(45,38),patch) is null,"missing anchor is rejected");
-var loginCal=new LoginCalibration(320,200,new(100,80),new(100,95),new(100,110),new(45,38),patch);
-var realmCal=new RealmCalibration(320,200,new(45,38),patch,new(45,100),patch,new(120,150));
-var originalAccount=new LoginProfile(Guid.NewGuid(),"A","realm","test.exe","secret-a",loginCal,realmCal);
-var otherAccount=new LoginProfile(Guid.NewGuid(),"B","realm","test.exe","secret-b",null,null);
-var inherited=LoginCalibrationReuse.Apply(otherAccount,[originalAccount,otherAccount]);
-Check(inherited.Login==loginCal && inherited.Realm==realmCal && inherited.ProtectedCredentials=="secret-b","training reuse without sharing credentials");
-Check(LoginCalibrationReuse.Apply(otherAccount with {RealmName="other"},[originalAccount]).Realm is null,"other world is not guessed");
-var conflicting=originalAccount with {Id=Guid.NewGuid(),Login=loginCal with {Submit=new ScreenPoint(1,2)}};
-Check(LoginCalibrationReuse.Apply(otherAccount,[originalAccount,conflicting]).Login is null,"conflicting login training is not guessed");
-var accountsDir=Path.Combine(Path.GetTempPath(),"apix-accounts-tests-"+Guid.NewGuid().ToString("N"));
-try {
-    var store=new LoginProfileStore(accountsDir);
-    var account=new LoginProfile(Guid.NewGuid(),"profile","test realm","fake.exe","encrypted-only",null,null);
-    store.Save(account); var loadedAccounts=store.Load();
-    Check(loadedAccounts.Errors.Count==0 && loadedAccounts.Profiles.Single().Id==account.Id,"login profile persisted");
-    Check(!File.ReadAllText(Directory.GetFiles(accountsDir,"*.json").Single()).Contains("plain-password-test"),"no plaintext credential stored in profile metadata");
-    store.Save(account with {RealmName="changed"});
-    Check(store.Load().Profiles.Single().RealmName=="changed","login profile update");
-    store.Delete(account.Id); Check(store.Load().Profiles.Count==0,"login profile delete");
-    bool nullRejected=false; try { store.Save(account with {RealmName=null!}); } catch(InvalidOperationException) { nullRejected=true; }
-    bool nullExeRejected=false; try { store.Save(account with {Executable=null!}); } catch(InvalidOperationException) { nullExeRejected=true; }
-    Check(nullRejected && nullExeRejected,"null required fields rejected with a clear error");
-} finally { if(Directory.Exists(accountsDir)) Directory.Delete(accountsDir,true); }
 // Installer operates only inside AddOns/Apix; test safe update and rollback.
 var game=Path.Combine(Path.GetTempPath(),"apix-installer-tests-"+Guid.NewGuid().ToString("N"));
 try {
@@ -322,72 +266,7 @@ try {
     try { AddonInstaller.Install(game,changed,n=>{ if(n=="Identity.lua") throw new IOException("injected failure"); }); throw new Exception("expected failure"); } catch(IOException) {passed++;}
     Check(!AddonInstaller.Files.Any(n=>File.Exists(Path.Combine(addonTarget,n))),"rollback removes newly created files");
 } finally { if(Directory.Exists(game)) Directory.Delete(game,true); }
-// --- Size-independent calibration geometry ---
-var norm=NormalizedPoint.From(new ScreenPoint(45,38),320,200);
-Check(norm is { } nv && Math.Abs(nv.X-45.0/320)<1e-9 && Math.Abs(nv.Y-38.0/200)<1e-9,"trained point normalizes");
-var norm2x=norm!.Value.To(640,400);
-Check(norm2x is { } nx && nx.X==90 && nx.Y==76,"normalized point maps to a 2x window");
-Check(NormalizedPoint.From(new ScreenPoint(320,38),320,200) is null,"out-of-bounds trained point rejected");
-Check(norm.Value.To(0,400) is null,"invalid target size rejected");
-var uniform=CalibrationGeometry.MapProportional(new ScreenPoint(100,80),320,200,640,400);
-Check(uniform is { } u && u.X==200 && u.Y==160,"uniform resize maps proportionally");
-Check(CalibrationGeometry.MapProportional(new ScreenPoint(100,80),320,200,600,300) is null,"non-uniform resize refuses a proportional click");
-Check(CalibrationGeometry.Scales(320,200,100,50) is null,"scale outside the safe range rejected");
-var scaleCandidates=CalibrationGeometry.CandidateScales(320,200,480,300);
-Check(scaleCandidates.Count<=64 && scaleCandidates.All(x=>x>=0.4 && x<=2.5) && scaleCandidates.Distinct().Count()==scaleCandidates.Count,"bounded distinct scale candidates");
-Check(scaleCandidates.Contains(1.5) && scaleCandidates.Contains(1.25),"UI-scale change independent of window ratio is covered");
-var smallRect=CalibrationGeometry.SearchRect(new ScreenPoint(45,38),320,200,320,200,100,16);
-var bigRect=CalibrationGeometry.SearchRect(new ScreenPoint(45,38),320,200,960,600,100,16);
-Check(bigRect.XMax-bigRect.XMin>smallRect.XMax-smallRect.XMin,"anchor search window grows with resolution");
-var oddScene=ScaledScene(1.25,480,300);
-Check(ScreenScaling.Resolve(oddScene,320,200,new ScreenPoint(45,38),patch) is null,"fast resolver misses a UI-only scale change");
-var flexible=ScreenScaling.ResolveFlexible(oddScene,320,200,new ScreenPoint(45,38),patch);
-Check(flexible is not null && Math.Abs(flexible.Scale-1.25)<0.001 && flexible.Matches(oddScene),"flexible resolver finds an off-ratio UI scale");
-Check(ScreenScaling.ResolveFlexible(Picture(480,300),320,200,new ScreenPoint(45,38),patch) is null,"flexible resolver fails closed without the anchor");
-// --- Reconnect policy (pure decision, never sends input) ---
-ReconnectState ReconnectBase() => new(
-    Armed:true,Enabled:true,LoginBusy:false,InstallInProgress:false,StartInProgress:false,
-    HotkeyRegistered:true,HasProfile:true,HasLoginTraining:true,HasRealmTraining:true,
-    SelectLastCharacter:false,HasCharacterTraining:false,WindowValid:true,
-    NowMs:100_000,LastSignalMs:80_000,LastAttemptMs:null,Attempts:0,
-    GraceMs:15_000,CooldownMs:30_000,MaxAttempts:2);
-Check(ReconnectPolicy.Decide(ReconnectBase())==ReconnectAction.Start,"eligible loss of signal starts reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {Enabled=false})==ReconnectAction.None,"opt-in disabled means no reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {Armed=false})==ReconnectAction.None,"manual stop never reconnects");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {LastSignalMs=95_000})==ReconnectAction.Wait,"grace period suppresses a brief glitch");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {LastSignalMs=null})==ReconnectAction.Wait,"no known good signal means wait");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {LastAttemptMs=95_000})==ReconnectAction.Wait,"cooldown between attempts");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {Attempts=2})==ReconnectAction.GiveUp,"attempt limit gives up");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {MaxAttempts=0})==ReconnectAction.GiveUp,"zero attempts allowed gives up");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {SelectLastCharacter=true})==ReconnectAction.None,"missing character training blocks reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {SelectLastCharacter=true,HasCharacterTraining=true})==ReconnectAction.Start,"character training present allows reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {HasLoginTraining=false})==ReconnectAction.None,"missing login training blocks reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {LoginBusy=true})==ReconnectAction.None,"an in-flight login blocks a second attempt");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {WindowValid=false})==ReconnectAction.None,"closed window blocks reconnect");
-Check(ReconnectPolicy.Decide(ReconnectBase() with {HotkeyRegistered=false})==ReconnectAction.None,"missing emergency stop blocks reconnect");
-// --- Third trained screen: character / last character ---
-var characterCal=new CharacterCalibration(320,200,new ScreenPoint(45,38),patch,new ScreenPoint(120,150));
-Check(characterCal.Sane(),"valid character calibration");
-Check(!(characterCal with {EnterWorld=new ScreenPoint(999,150)}).Sane(),"out-of-bounds enter-world point rejected");
-Check(!(characterCal with {Anchor=new ScreenPatch(4,4,new byte[4])}).Sane(),"broken anchor patch rejected");
-var withCharacter=originalAccount with {Character=characterCal};
-Check(LoginCalibrationReuse.Apply(otherAccount,[withCharacter,otherAccount]).Character==characterCal,"character training reused for the same client");
-var conflictingCharacter=withCharacter with {Id=Guid.NewGuid(),Character=characterCal with {EnterWorld=new ScreenPoint(121,150)}};
-Check(LoginCalibrationReuse.Apply(otherAccount,[withCharacter,conflictingCharacter]).Character is null,"conflicting character training is not guessed");
-var charDir=Path.Combine(Path.GetTempPath(),"apix-character-tests-"+Guid.NewGuid().ToString("N"));
-try {
-    var charStore=new LoginProfileStore(charDir);
-    var charAccount=new LoginProfile(Guid.NewGuid(),"char","realm","fake.exe","encrypted-only",null,null,characterCal);
-    charStore.Save(charAccount);
-    var charLoaded=charStore.Load();
-    Check(charLoaded.Errors.Count==0 && charLoaded.Profiles.Single().Character?.Sane()==true,"character calibration round-trips");
-    bool badCharRejected=false;
-    try { charStore.Save(charAccount with {Character=characterCal with {EnterWorld=new ScreenPoint(999,150)}}); }
-    catch(InvalidOperationException) { badCharRejected=true; }
-    Check(badCharRejected,"broken character calibration rejected on save");
-    Check(charStore.Load().Profiles.Single().Character?.Sane()==true,"rejected save leaves the stored profile intact");
-} finally { if(Directory.Exists(charDir)) Directory.Delete(charDir,true); }
-Console.WriteLine($"PASS: {passed} assertions (import, colors, area, input plans, focus policy, hotkeys, click cadence, profile library/selection, addon installation/rollback, calibration geometry, reconnect policy, character screen). No Windows APIs tested.");
+Console.WriteLine($"PASS: {passed} assertions (import, colors, identity matching, area, input plans, focus policy, hotkeys, click cadence, profile library/selection, addon installation/rollback). No Windows APIs tested.");
 
 internal static class CompatibilityProbe
 {

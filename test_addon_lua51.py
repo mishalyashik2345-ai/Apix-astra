@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
-root = Path(__file__).resolve().parents[1] / 'Addon' / 'Apix'
+root = Path(__file__).resolve().parent
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute(r'''
 DEFAULT_CHAT_FRAME={AddMessage=function(_,m) end}; SlashCmdList={}
@@ -102,6 +102,41 @@ old=[A.Hex(A.db.colors[x]) for x in (17364,193786)]; export(); assert old==[A.He
 # No colour edits that overlap another registered colour or black.
 assert A.SetColor(193786,old[0])[0] is False
 assert A.SetColor(193786,'#101010')[0] is False
+# --- Identity colours: two characters (same class, same or different spec) never clash ---
+def rgb(h): return tuple(int(h[i:i+2],16) for i in (1,3,5))
+def key_for(name,realm,cls,spec): return f"{len(name)}:{name}{len(realm)}:{realm}{len(cls)}:{cls}:{spec}"
+d=A.GetIdentity(); assert d is not None,'identity must resolve for an in-world character'
+key=d.key; hex1=A.Hex(d.color)
+assert key==key_for('Test','Realm','SHAMAN',263),key
+assert max(rgb(hex1))>20,'identity must stay away from black'
+assert A.Hex(A.GetIdentity().color)==hex1,'identity colour is deterministic while saved'
+# A saved colour that collides with another character self-heals instead of failing.
+other_key=key_for('Other','Realm','SHAMAN',263)  # same class and spec, different name: the two-monks case
+lua.execute("function UnitName() return 'Other',nil end")
+A.db.identities[other_key]=hex1
+d2=A.GetIdentity(); assert d2 is not None,'colliding identity must self-heal, not return an error'
+hex2=A.Hex(d2.color); assert hex2!=hex1
+assert max(abs(rgb(hex1)[i]-rgb(hex2)[i]) for i in range(3))>10,'healed colours stay separated'
+lua.execute("function UnitName() return 'Test',nil end")
+assert A.Hex(A.GetIdentity().color)==hex1,'the first character keeps its colour'
+# Different spec of the same class gets its own key and its own free colour.
+lua.execute("function GetSpecializationInfo() return 257,'Holy' end")
+d3=A.GetIdentity(); assert d3 is not None and d3.specID==257
+hex3=A.Hex(d3.color)
+assert hex3!=hex1 and max(abs(rgb(hex1)[i]-rgb(hex3)[i]) for i in range(3))>10,'another spec never inherits the colour'
+lua.execute("function GetSpecializationInfo() return 263,'Enhancement' end")
+# Identity colours never sit next to any spell colour (desktop pairs must be unique).
+for _,c in A.db.colors.items():
+    cc=tuple(int(c[i]) for i in (1,2,3))
+    assert max(abs(rgb(hex1)[i]-cc[i]) for i in range(3))>10,('identity vs spell',hex1,cc)
+    assert max(abs(rgb(hex2)[i]-cc[i]) for i in range(3))>10,('healed identity vs spell',hex2,cc)
+# Manual identity colours: format, black and foreign colours rejected; own colour allowed.
+assert A.SetIdentityColor('zzz')[0] is False
+assert A.SetIdentityColor('#010101')[0] is False
+assert A.SetIdentityColor(hex2)[0] is False,"another character's colour is rejected"
+assert A.SetIdentityColor(hex1) is True,'re-selecting your own colour is allowed'
+ob=export(); assert ob['identity'] is not None and ob['identity']['color']==hex1
+assert 'identityWarning' not in ob
 # Add visible Bartender-style click binding and verify inactive default frame does not contaminate it.
 lua.execute("button('BT4Button14',14); slots[14]={'spell',188443}; bindings['CLICK BT4Button14:LeftButton']={'ALT-3'}")
 assert {x['spellID']:x for x in export()['triggers']}[188443]['key']=='ALT-3'

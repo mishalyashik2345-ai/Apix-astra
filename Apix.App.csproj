@@ -1,11 +1,38 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\apix.ico</ApplicationIcon>
+    <ApplicationIcon>apix.ico</ApplicationIcon>
+    <!-- All projects share the repository root: never glob foreign sources.
+         App.xaml stays the ApplicationDefinition and MainWindow.xaml the Page
+         via the WPF default items, which are re-enabled explicitly. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDefaultApplicationDefinition>true</EnableDefaultApplicationDefinition>
+    <EnableDefaultPageItems>true</EnableDefaultPageItems>
   </PropertyGroup>
-  <ItemGroup><Resource Include="Assets\apix.ico" /><Resource Include="Assets\apix.png" /><Resource Include="Assets\hero.jpg" /></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="..\..\Addon\Apix\*.lua;..\..\Addon\Apix\*.toc" LogicalName="Apix.BundledAddon.%(Filename)%(Extension)" /></ItemGroup>
-  <ItemGroup><ProjectReference Include="..\Apix.Core\Apix.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="App.xaml.cs" />
+    <Compile Include="MainWindow.xaml.cs" />
+    <Compile Include="Native.cs" />
+    <Compile Include="TriggerRow.cs" />
+    <Compile Include="ProfileCard.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="apix.ico" />
+    <Resource Include="apix.png" />
+    <Resource Include="hero.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Bundled addon payload; names are consumed by AddonInstaller.Files. -->
+    <EmbeddedResource Include="*.lua;*.toc" LogicalName="Apix.BundledAddon.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Apix.Core.csproj" />
+  </ItemGroup>
 </Project>

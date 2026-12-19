@@ -9,7 +9,9 @@ public static class ProfileStartup
     public static ProfileStartChoice Decide(bool currentProfileLoaded,int savedCount,bool libraryHasErrors)
     {
         if(savedCount<0) throw new ArgumentOutOfRangeException(nameof(savedCount));
-        if(libraryHasErrors) return ProfileStartChoice.LibraryError;
+        // A corrupt or duplicated file must not lock out the profiles that
+        // loaded fine: only a library with zero usable profiles is an error.
+        if(libraryHasErrors && savedCount==0) return ProfileStartChoice.LibraryError;
         if(currentProfileLoaded) return ProfileStartChoice.UseCurrent;
         return savedCount>0 ? ProfileStartChoice.SearchSaved : ProfileStartChoice.NoProfiles;
     }
