@@ -6,7 +6,7 @@
   <LinearGradientBrush x:Key="AccentBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0EA5C9" Offset="0"/><GradientStop Color="#22D3EE" Offset="1"/></LinearGradientBrush>
   <LinearGradientBrush x:Key="WindowBackground" StartPoint="0,0" EndPoint="0.35,1"><GradientStop Color="#08111C" Offset="0"/><GradientStop Color="#060B14" Offset="1"/></LinearGradientBrush>
   <LinearGradientBrush x:Key="SidebarBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0B1622" Offset="0"/><GradientStop Color="#080F19" Offset="1"/></LinearGradientBrush>
-  <LinearGradientBrush x:Key="HeaderDivider" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#1D3547" Offset="0"/><GradientStop Color="#152839" Offset="0.55"/><GradientStop Color="#1D3547" Offset="1" StopOpacity="0"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="HeaderDivider" StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#1D3547" Offset="0"/><GradientStop Color="#152839" Offset="0.55"/><GradientStop Color="#001D3547" Offset="1"/></LinearGradientBrush>
   <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#DBEAF6"/></Style>
   <Style x:Key="Caption" TargetType="TextBlock"><Setter Property="Foreground" Value="#6F8CA0"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#F0F8FF"/></Style>
