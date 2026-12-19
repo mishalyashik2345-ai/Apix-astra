@@ -1,0 +1,30 @@
+name: build-and-test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore
+        run: dotnet restore Apix/Desktop/Apix.sln
+      - name: Build (WPF cross-targeting)
+        run: dotnet build Apix/Desktop/Apix.sln -c Release --no-restore
+      - name: Core assertions
+        run: dotnet run --project Apix/Desktop/Apix.Core.Tests/Apix.Core.Tests.csproj -c Release --no-build
+      - name: Static XAML/code contract
+        run: python3 Apix/Desktop/tests/test_ui_structure.py
+      - name: Lua 5.1 mock tests
+        run: |
+          python3 -m pip install lupa
+          python3 Apix/tests/test_addon.py
