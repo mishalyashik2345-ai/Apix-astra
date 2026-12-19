@@ -2,6 +2,7 @@ name: build-and-test
 
 on:
   push:
+    branches: [main, 'arena/**']   # win-x64-build must NOT retrigger the workflow
   pull_request:
   workflow_dispatch:
 
@@ -31,6 +32,8 @@ jobs:
 
   publish-win-x64:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -48,3 +51,18 @@ jobs:
           name: Apix-0.12.0-win-x64
           path: publish-win/
           if-no-files-found: error
+      - name: Push zip to win-x64-build branch (downloadable copy)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          (cd publish-win && zip -qr "$RUNNER_TEMP/Apix-0.12.0-win-x64.zip" .)
+          ls -la "$RUNNER_TEMP/Apix-0.12.0-win-x64.zip"
+          rm -rf "$RUNNER_TEMP/pushdir" && mkdir "$RUNNER_TEMP/pushdir" && cd "$RUNNER_TEMP/pushdir"
+          git init -q
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" checkout -q --orphan win-x64-build
+          cp "$RUNNER_TEMP/Apix-0.12.0-win-x64.zip" .
+          git add Apix-0.12.0-win-x64.zip
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Apix 0.12.0 win-x64 build of ${GITHUB_SHA}"
+          git push -q -f origin HEAD:win-x64-build
