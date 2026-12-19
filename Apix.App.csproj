@@ -9,14 +9,17 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>apix.ico</ApplicationIcon>
-    <!-- All projects share the repository root: never glob foreign sources.
-         App.xaml stays the ApplicationDefinition and MainWindow.xaml the Page
-         via the WPF default items, which are re-enabled explicitly. -->
+    <!-- All three projects share the repository root: never glob foreign
+         sources. WPF default Page/ApplicationDefinition items are also gated
+         by EnableDefaultItems, so App.xaml/MainWindow.xaml are declared below
+         as explicit items instead. -->
     <EnableDefaultItems>false</EnableDefaultItems>
-    <EnableDefaultApplicationDefinition>true</EnableDefaultApplicationDefinition>
-    <EnableDefaultPageItems>true</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
   </PropertyGroup>
   <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="MainWindow.xaml" />
     <Compile Include="App.xaml.cs" />
     <Compile Include="MainWindow.xaml.cs" />
     <Compile Include="Native.cs" />
