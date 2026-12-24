@@ -20,5 +20,6 @@
     <Compile Include="InputPlan.cs" />
     <Compile Include="WindowDiscoveryRules.cs" />
     <Compile Include="AddonInstaller.cs" />
+    <Compile Include="ExplosiveTargeting.cs" />
   </ItemGroup>
 </Project>

@@ -114,4 +114,23 @@ assert any(e.attrib.get('Click')=='AutomaticProfile_Click' for e in xaml.iter(ns
 assert 'APIX 0.12.0' in raw
 assert 'Аддон Apix 0.6.7' in raw
 
+# «Взрывоопасный» toggle in the main menu: exact label, explicit on/off state,
+# click-based nameplate targeting (never Tab/macros) through existing capture.
+btn=by_name['ExplosiveModeButton']
+assert btn.attrib.get('Click')=='ExplosiveMode_Click'
+assert btn.attrib.get('Content')=='Взрывоопасный · ВЫКЛ'
+assert 'Взрывоопасный · ВКЛ' in code and 'Взрывоопасный · ВЫКЛ' in code
+assert re.search(r'ExplosiveMode_Click\s*\(',code)
+assert 'ExplosiveTargeting.Find' in code and 'Native.ClickClient' in code
+assert 'ExplosiveTargeting.ConflictsWith' in code
+assert 'RunExplosiveStep(now)' in code
+
+# Game folder gate: first-run prompt, persisted path, addon version from the
+# single RequiredVersion source; start is blocked until the setup is valid.
+assert 'AddonInstaller.CheckInstalled' in code
+assert 'AddonInstaller.RequiredVersion' in code
+assert 'ValidateGameInstallation(true)' in code
+assert 'EnsureGameReady(out string setupProblem)' in code
+assert 'SaveGameRoot(' in code and 'ReadSavedGameRoot(' in code
+
 print('PASS: navigation/pages, handler resolution, removed auto-login surface, assets, journal, profile auto-select and 5 ms contract (static only; Windows/WPF not tested).')

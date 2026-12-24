@@ -20,6 +20,7 @@ function mkframe() local f={shown=true,alpha=1}
  function f:SetScript(k,v) self[k]=v end; function f:UnregisterEvent() end; function f:RegisterEvent() end
  function f:IsVisible() return self.shown end; function f:GetEffectiveAlpha() return self.alpha end
  function f:SetFrameStrata() end; function f:SetFrameLevel() end; function f:EnableMouse() end
+ function f:SetParent(p) self.parent=p end; function f:GetCenter() return 0,0 end
  function f:SetBackdrop() end; function f:SetMovable() end; function f:RegisterForDrag() end
  function f:StartMoving() end; function f:StopMovingOrSizing() end
  function f:CreateFontString() return mkframe() end
@@ -288,4 +289,27 @@ A.db.display='1'; A.InitConfig(); assert A.db.display=='1'
 lua.execute("ApixDB={display='5'}")
 A.InitConfig(); assert A.db.display=='5'
 lua.execute('ApixDB=savedDB'); A.InitConfig()
-print('OK: Lua 5.1 mocks: bindings/macros/alias/colour/JSON/chat guard and Hekili auto display')
+# «Взрывоопасный»: Config.lua is the single source; the marker attaches only to
+# the target nameplate and disappears with it (fail closed, no errors without one).
+assert A.Explosive.affix=='Взрывоопасный' and A.Explosive.object=='Взрывчатка скверны'
+assert A.Explosive.marker=='#FF00FF'
+lua.execute("frameCountBefore=#frames")
+A.UpdateExplosiveMarker()
+lua.execute("assert(#frames==frameCountBefore,'no marker frame without a nameplate')")
+lua.execute("""
+function UnitExists(u) return u=='nameplate1' end
+local baseUnitName=UnitName
+function UnitName(u) if u=='nameplate1' then return 'Взрывчатка скверны' end return baseUnitName(u) end
+nameplate1=mkframe()
+""")
+A.UpdateExplosiveMarker()
+lua.execute("""
+testMarker=nil
+for _,f in ipairs(frames) do if f.parent==nameplate1 then testMarker=f end end
+assert(testMarker,'marker attaches to the target nameplate')
+assert(testMarker.shown,'marker visible while the target nameplate exists')
+""")
+lua.execute("function UnitExists(u) return false end")
+A.UpdateExplosiveMarker()
+lua.execute("assert(not testMarker.shown,'marker hides when the target nameplate is gone')")
+print('OK: Lua 5.1 mocks: bindings/macros/alias/colour/JSON/chat guard, Hekili auto display and explosive marker')

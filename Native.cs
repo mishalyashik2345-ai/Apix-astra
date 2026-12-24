@@ -34,6 +34,8 @@ internal static class Native
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(nint hwnd,ref Point point);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd,ref Point point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd,uint flags);
     [DllImport("user32.dll",SetLastError=true)] private static extern uint SendInput(uint n,Input[] inputs,int size);
@@ -163,5 +165,25 @@ internal static class Native
         if(releases.Length>0) SendInput((uint)releases.Length,releases,Marshal.SizeOf<Input>());
         error=$"SendInput принял {sent} из {inputs.Length} событий; попытка освобождения отправленных нажатий выполнена";
         return InputSendResult.Failed;
+    }
+    // Moves the pointer to a client coordinate and left-clicks: how the
+    // explosive mode selects a nameplate target. Focus and occlusion are
+    // re-checked after the move; a click is never sent blindly.
+    internal static InputSendResult ClickClient(GameWindow w,int clientX,int clientY,out string error)
+    {
+        error="";
+        if(!Exists(w)) { error="окно закрыто или PID изменился"; return InputSendResult.Failed; }
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="окно свёрнуто или потеряло фокус"; return InputSendResult.FocusLost; }
+        var point=new Point {X=clientX,Y=clientY};
+        if(!ClientToScreen(w.Handle,ref point)) { error="не удалось вычислить экранные координаты неймплейта"; return InputSendResult.Failed; }
+        if(!SetCursorPos(point.X,point.Y)) { error="не удалось переместить указатель к неймплейту"; return InputSendResult.Failed; }
+        if(!Exists(w)) { error="окно закрылось во время клика"; return InputSendResult.Failed; }
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="фокус изменился во время клика"; return InputSendResult.FocusLost; }
+        if(!PointerOnGame(w)) { error="точка неймплейта перекрыта другим окном; клик отменён"; return InputSendResult.PointerOutside; }
+        var plan=InputPlanner.Create("BUTTON1");
+        if(plan is null) { error="кнопка мыши недоступна"; return InputSendResult.Failed; }
+        var inputs=plan.Steps.Select(Convert).ToArray();
+        uint sent=SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<Input>());
+        return sent==(uint)inputs.Length ? InputSendResult.Sent : InputSendResult.Failed;
     }
 }

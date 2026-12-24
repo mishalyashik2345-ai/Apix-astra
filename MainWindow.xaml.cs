@@ -43,6 +43,11 @@ public partial class MainWindow : Window
     private string? _exportText;
     private GameWindow? _window;
     private bool _armed, _focusPaused, _hotkeyRegistered, _dryRun, _autoLocate, _needsCalibration, _calibrating;
+    private bool _explosiveMode, _explosiveMarkerSeen, _explosiveConflictLogged;
+    private int _explosiveLastX=-1, _explosiveLastY=-1;
+    private long _lastExplosiveScan=long.MinValue/2, _lastExplosiveClick=long.MinValue/2;
+    private string? _gameFolderError, _addonError;
+    private const int ExplosiveScanIntervalMs=200, ExplosiveClickCooldownMs=600, ExplosiveRetargetDistance=24;
     private bool _startInProgress, _installInProgress;
     private readonly List<GameWindow> _restartRequiredWindows=[];
     private readonly string _gameInstallPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Apix","game-folder.txt");
@@ -50,7 +55,7 @@ public partial class MainWindow : Window
     private HotkeySpec? _toggleHotkey;
     private int _toggleHotkeyId;
     private readonly string _settingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Apix","settings.json");
-    private sealed record AppSettings(string? ToggleHotkey);
+    private sealed record AppSettings(string? ToggleHotkey,bool ExplosiveMode=false);
     private int _calibrationGeneration, _calibrationWidth, _calibrationHeight;
     private int _sx,_sy,_ix,_iy,_tolerance,_areaSize;
     private nint _handle;
@@ -81,6 +86,7 @@ public partial class MainWindow : Window
         _handle=new WindowInteropHelper(this).Handle; _source=HwndSource.FromHwnd(_handle); _source?.AddHook(Hook);
         _hotkeyRegistered=Native.RegisterHotKey(_handle,HotkeyId,0x4002,0x7B); // MOD_CONTROL | MOD_NOREPEAT, F12
         LoadToggleHotkey();
+        ValidateGameInstallation(true);
         AutoFindWindows();
         Log(_hotkeyRegistered?"Аварийный Ctrl+F12 зарегистрирован.":"ОШИБКА: Ctrl+F12 не зарегистрирован. Запуск заблокирован; проверьте конфликт с другой программой.");
     }
@@ -102,6 +108,7 @@ public partial class MainWindow : Window
         try {
             if(new FileInfo(_settingsPath).Length>4096) throw new InvalidOperationException("Файл настроек слишком велик.");
             var settings=JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_settingsPath));
+            _explosiveMode=settings?.ExplosiveMode??false; UpdateExplosiveButton();
             if(string.IsNullOrWhiteSpace(settings?.ToggleHotkey)) { HotkeyLabel.Text="Не назначен — выберите свободную клавишу и нажмите «Назначить»"; return; }
             if(!HotkeySpec.TryParse(settings!.ToggleHotkey,out var key) || key is null) throw new InvalidOperationException("Неверный хоткей в настройках.");
             ToggleHotkeyBox.Text=key.Text;
@@ -140,7 +147,7 @@ public partial class MainWindow : Window
         try { PersistAppSettings(CurrentAppSettings() with {ToggleHotkey=null}); Log("Хоткей пуска/паузы снят. Аварийный Ctrl+F12 продолжает работать."); }
         catch(Exception ex) { Log("Хоткей снят сейчас, но настройки не сохранены: "+ex.Message); }
     }
-    private AppSettings CurrentAppSettings() => new(_toggleHotkey?.Text);
+    private AppSettings CurrentAppSettings() => new(_toggleHotkey?.Text,_explosiveMode);
     private void PersistAppSettings(AppSettings settings)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
@@ -255,22 +262,107 @@ public partial class MainWindow : Window
         try {
             string? root=chooseManually ? ChooseGameRoot() : AutoInstallRoot() ?? ChooseGameRoot();
             if(root is null) { InstallStatusLabel.Text="Установка отменена."; return; }
-            root=AddonInstaller.NormalizeGameRoot(root);
-            if(!AddonInstaller.IsGameRoot(root)) throw new InvalidOperationException("Папка не распознана: "+root+". Выберите корневую папку WoW, Interface или AddOns; в клиенте должны быть Wow.exe/Wow-64.exe либо папки Data и Interface/WTF.");
-            // A full WoW restart is required. Block starts for currently open WoW
-            // windows in this application session, including ambiguous cases.
-            var openWindows=Native.FindWindows();
-            foreach(var window in openWindows)
-                if(!_restartRequiredWindows.Any(w=>w.Handle==window.Handle && w.ProcessId==window.ProcessId)) _restartRequiredWindows.Add(window);
-            string destination=AddonInstaller.Install(root,ReadBundledAddon());
-            try { Directory.CreateDirectory(Path.GetDirectoryName(_gameInstallPath)!); File.WriteAllText(_gameInstallPath,Path.GetFullPath(root)); }
-            catch(Exception ex) { Log("Аддон установлен, но папку для следующего раза сохранить не удалось: "+ex.Message); }
-            InstallStatusLabel.Text="Аддон установлен: "+destination+". Полностью перезапустите WoW.";
-            Log("Apix 0.6.7 установлен в "+destination+". WTF и другие аддоны не изменялись. Полностью перезапустите WoW; проверьте, что это клиент 7.3.5.");
+            InstallFromRoot(root);
+            ValidateGameInstallation(false);
         } catch(Exception ex) {
             InstallStatusLabel.Text="Ошибка установки: "+ex.Message;
             Log("Ошибка установки аддона: "+ex.Message+". Проверьте путь и права записи.");
         } finally { _installInProgress=false; }
+    }
+    private string InstallFromRoot(string root)
+    {
+        root=AddonInstaller.NormalizeGameRoot(root);
+        if(!AddonInstaller.IsGameRoot(root)) throw new InvalidOperationException("Папка не распознана: "+root+". Выберите корневую папку WoW, Interface или AddOns; в клиенте должны быть Wow.exe/Wow-64.exe либо папки Data и Interface/WTF.");
+        // A full WoW restart is required. Block starts for currently open WoW
+        // windows in this application session, including ambiguous cases.
+        var openWindows=Native.FindWindows();
+        foreach(var window in openWindows)
+            if(!_restartRequiredWindows.Any(w=>w.Handle==window.Handle && w.ProcessId==window.ProcessId)) _restartRequiredWindows.Add(window);
+        string destination=AddonInstaller.Install(root,ReadBundledAddon());
+        SaveGameRoot(root);
+        InstallStatusLabel.Text="Аддон установлен: "+destination+". Полностью перезапустите WoW.";
+        Log($"Apix {AddonInstaller.RequiredVersion} установлен в {destination}. WTF и другие аддоны не изменялись. Полностью перезапустите WoW; проверьте, что это клиент 7.3.5.");
+        return destination;
+    }
+    private string? ReadSavedGameRoot()
+    {
+        try {
+            if(File.Exists(_gameInstallPath) && new FileInfo(_gameInstallPath).Length<=32768) {
+                string saved=File.ReadAllText(_gameInstallPath).Trim();
+                if(saved.Length>0) return saved;
+            }
+        } catch(Exception ex) { Log("Сохранённая папка игры недоступна: "+ex.Message); }
+        return null;
+    }
+    private void SaveGameRoot(string root)
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(_gameInstallPath)!); File.WriteAllText(_gameInstallPath,Path.GetFullPath(root)); }
+        catch(Exception ex) { Log("Папку игры сохранить не удалось: "+ex.Message); }
+    }
+    private static string? TryNormalizeGameRoot(string? root)
+    {
+        if(string.IsNullOrWhiteSpace(root)) return null;
+        try { return AddonInstaller.NormalizeGameRoot(root); }
+        catch(ArgumentException) { return null; }
+        catch(NotSupportedException) { return null; }
+        catch(PathTooLongException) { return null; }
+    }
+    private string DescribeAddonProblem(string root,AddonInstaller.AddonCheckResult check) =>
+        !check.AddonPresent
+            ? "Аддон Apix не найден в "+Path.Combine(root,"Interface","AddOns")+"."
+            : $"Установлен аддон Apix {(check.InstalledVersion.Length>0?check.InstalledVersion:"версия не распознана")}, ожидается {AddonInstaller.RequiredVersion}.";
+    // Launch gate: folder first, then addon presence and version. Read-only
+    // unless the user explicitly confirms a fix — never installs by itself.
+    private void ValidateGameInstallation(bool prompt)
+    {
+        _gameFolderError=null; _addonError=null;
+        string? normalized=TryNormalizeGameRoot(ReadSavedGameRoot());
+        if(normalized is null || !AddonInstaller.IsGameRoot(normalized)) {
+            _gameFolderError="Папка игры не сохранена или путь недействителен.";
+            if(!prompt || !PromptForGameFolder()) return;
+            normalized=TryNormalizeGameRoot(ReadSavedGameRoot());
+            if(normalized is null || !AddonInstaller.IsGameRoot(normalized)) { _gameFolderError="Папка игры не выбрана."; return; }
+        }
+        _gameFolderError=null;
+        var check=AddonInstaller.CheckInstalled(normalized);
+        if(check.Ok) { Log($"Папка игры: {normalized}. Аддон Apix {AddonInstaller.RequiredVersion}: установка и версия в порядке."); return; }
+        _addonError=DescribeAddonProblem(normalized,check);
+        if(prompt && PromptFixAddon(normalized,check)) {
+            check=AddonInstaller.CheckInstalled(normalized);
+            _addonError=check.Ok?null:DescribeAddonProblem(normalized,check);
+        }
+    }
+    private bool PromptForGameFolder()
+    {
+        var ask=MessageBox.Show(this,"Apix не может работать без папки WoW 7.3.5.\n\nВыберите папку игры (корень клиента, Interface или AddOns). До выбора корректной папки запуск бота заблокирован.","Apix — папка игры",MessageBoxButton.OKCancel,MessageBoxImage.Information);
+        if(ask!=MessageBoxResult.OK) { Log("Папка игры не выбрана; запуск бота заблокирован до выбора папки."); return false; }
+        while(true) {
+            string? picked=ChooseGameRoot();
+            if(picked is null) { Log("Выбор папки отменён; запуск бота заблокирован до выбора папки."); return false; }
+            string? candidate=TryNormalizeGameRoot(picked);
+            if(candidate is not null && AddonInstaller.IsGameRoot(candidate)) { SaveGameRoot(candidate); Log("Папка игры сохранена: "+candidate); return true; }
+            MessageBox.Show(this,"Это не папка WoW 7.3.5:\n"+picked+"\n\nНужна корневая папка клиента (Wow.exe/Wow-64.exe либо папки Data, Interface, WTF).","Apix — папка не распознана",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+    private bool PromptFixAddon(string root,AddonInstaller.AddonCheckResult check)
+    {
+        var ask=MessageBox.Show(this,DescribeAddonProblem(root,check)+"\n\nУстановить аддон Apix "+AddonInstaller.RequiredVersion+" сейчас? Другие аддоны и WTF не изменяются.","Apix — проверка аддона",MessageBoxButton.YesNo,MessageBoxImage.Warning);
+        if(ask!=MessageBoxResult.Yes) { Log("Аддон не исправлен; запуск бота заблокирован. Установите аддон на вкладке «Профили»."); return false; }
+        if(_installInProgress) return false;
+        _installInProgress=true;
+        try { InstallFromRoot(root); return true; }
+        catch(Exception ex) { Log("Не удалось установить аддон: "+ex.Message); return false; }
+        finally { _installInProgress=false; }
+    }
+    private bool EnsureGameReady(out string problem)
+    {
+        problem="";
+        ValidateGameInstallation(false);
+        if(_gameFolderError is null && _addonError is null) return true;
+        ValidateGameInstallation(true);
+        if(_gameFolderError is null && _addonError is null) return true;
+        problem=_addonError??_gameFolderError??"Настройка игры не завершена.";
+        return false;
     }
     private void CopyLog_Click(object sender,RoutedEventArgs e)
     {
@@ -494,6 +586,7 @@ public partial class MainWindow : Window
         if(_armed || _startInProgress || _installInProgress) return;
         _startInProgress=true; int epoch=_safetyEpoch;
         try {
+            if(!EnsureGameReady(out string setupProblem)) throw new InvalidOperationException(setupProblem);
             if(!_hotkeyRegistered) throw new InvalidOperationException("Не зарегистрирован аварийный Ctrl+F12.");
             _restartRequiredWindows.RemoveAll(w=>!Native.Exists(w));
             if(_restartRequiredWindows.Count>0) throw new InvalidOperationException("После установки аддона полностью перезапустите открытые окна WoW.");
@@ -528,6 +621,7 @@ public partial class MainWindow : Window
             _window=w; _runningProfile=p; _clickInterval=interval; _schedule=new ClickSchedule(interval); _lastActionLog=long.MinValue/2; _previousSentAt=null; _spacingTotal=0; _spacingCount=0; _searchStarted=null; _lastSearchAt=long.MinValue/2;
             _calibrationGeneration++; _calibrating=false; _needsCalibration=_autoLocate; _calibrationWidth=_calibrationHeight=0;
             _armed=true; _focusPaused=false; _resumeTestMode=_dryRun;
+            ResetExplosiveState();
             ModeBadge.Text=_dryRun?"ТЕСТ · БЕЗ ВВОДА":"РЕАЛЬНЫЙ ВВОД";
             TriggerGrid.IsEnabled=false; StartButton.IsEnabled=false; TestButton.IsEnabled=false; ToggleHotkeyBox.IsEnabled=false; ApplyHotkeyButton.IsEnabled=false; ClearHotkeyButton.IsEnabled=false;
             _timer.Interval=TimeSpan.FromMilliseconds(interval); _timer.Start();
@@ -548,8 +642,71 @@ public partial class MainWindow : Window
     private void Disarm(string reason)
     {
         _safetyEpoch++; _armed=false; _focusPaused=false; _timer.Stop(); _window=null; _runningProfile=null; _schedule=null; _searchStarted=null; _calibrationGeneration++; _calibrating=false; _needsCalibration=false;
+        ResetExplosiveState();
         TriggerGrid.IsEnabled=true; StartButton.IsEnabled=true; TestButton.IsEnabled=true; ToggleHotkeyBox.IsEnabled=true; ApplyHotkeyButton.IsEnabled=true; ClearHotkeyButton.IsEnabled=true;
         ModeBadge.Text="ОСТАНОВЛЕНО"; StateLabel.Text=reason; Log(reason);
+    }
+    private void ResetExplosiveState()
+    {
+        _explosiveMarkerSeen=false; _explosiveLastX=-1; _explosiveLastY=-1;
+        _lastExplosiveScan=long.MinValue/2; _lastExplosiveClick=long.MinValue/2;
+        _explosiveConflictLogged=false;
+    }
+    private void ExplosiveMode_Click(object sender,RoutedEventArgs e)
+    {
+        _explosiveMode=!_explosiveMode;
+        UpdateExplosiveButton();
+        ResetExplosiveState();
+        try { PersistAppSettings(CurrentAppSettings()); }
+        catch(Exception ex) { Log("Режим переключён, но не сохранён после перезапуска: "+ex.Message); }
+        Log(_explosiveMode
+            ? "Режим «Взрывоопасный» включён: при видимой цели «Взрывчатка скверны» бот выбирает её кликом по неймплейту (Tab и макросы не используются) и продолжает обычную работу."
+            : "Режим «Взрывоопасный» выключен: обычное поведение бота.");
+    }
+    private void UpdateExplosiveButton()
+    {
+        ExplosiveModeButton.Content=_explosiveMode?"Взрывоопасный · ВКЛ":"Взрывоопасный · ВЫКЛ";
+        ExplosiveModeButton.Style=_explosiveMode?(Style)FindResource("AccentButton"):null!;
+        ExplosiveModeButton.ToolTip=_explosiveMode
+            ?"Режим «Взрывоопасный» включён: цель «Взрывчатка скверны» выбирается кликом по координатам её неймплейта."
+            :"Режим «Взрывоопасный» выключен: обычное поведение бота.";
+    }
+    private void RunExplosiveStep(long now)
+    {
+        if(now-_lastExplosiveScan<ExplosiveScanIntervalMs) return;
+        _lastExplosiveScan=now;
+        if(_window is null || !Native.Valid(_window) || Native.GetForegroundWindow()!=_window.Handle) return;
+        var reserved=new List<Rgb>();
+        if(_runningProfile is not null) {
+            reserved.AddRange(_runningProfile.Triggers.Select(t=>t.Color));
+            if(_runningProfile.Identity is not null) reserved.Add(_runningProfile.Identity.Color);
+        }
+        if(ExplosiveTargeting.ConflictsWith(reserved)) {
+            if(!_explosiveConflictLogged) {
+                _explosiveConflictLogged=true;
+                Log("Режим «Взрывоопасный»: цвет маркера цели конфликтует с цветами профиля — выбор цели отключён до исправления цветов.");
+            }
+            return;
+        }
+        var frame=Native.CaptureClient(_window);
+        if(frame is null) return;
+        var hit=ExplosiveTargeting.Find(frame,reserved);
+        if(hit is null) { _explosiveMarkerSeen=false; _explosiveLastX=-1; _explosiveLastY=-1; return; }
+        var target=hit.Value;
+        bool appeared=!_explosiveMarkerSeen;
+        bool moved=_explosiveLastX>=0 && (Math.Abs(target.CenterX-_explosiveLastX)>ExplosiveRetargetDistance || Math.Abs(target.CenterY-_explosiveLastY)>ExplosiveRetargetDistance);
+        if(!(appeared||moved) || now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
+        var click=Native.ClickClient(_window,target.CenterX,target.CenterY,out string clickError);
+        if(click==InputSendResult.Sent) {
+            _explosiveMarkerSeen=true; _explosiveLastX=target.CenterX; _explosiveLastY=target.CenterY;
+            _lastExplosiveClick=now;
+            Log($"Взрывоопасный: цель «{ExplosiveTargeting.ObjectName}» выбрана кликом по неймплейту ({target.CenterX},{target.CenterY}); продолжаю обычную работу.");
+        } else if(click==InputSendResult.FocusLost) {
+            if(!PauseIfUnavailable()) EnterFocusPause();
+        } else {
+            _lastExplosiveClick=now;
+            Log("Взрывоопасный: клик по неймплейту не отправлен: "+clickError);
+        }
     }
     private async void BeginCalibration(GameWindow game,Profile? profile,int tolerance,int area)
     {
@@ -616,6 +773,7 @@ public partial class MainWindow : Window
                 StateLabel.Text="Фокус WoW восстановлен: проверка профиля и блоков";
                 Log("Фокус WoW восстановлен. Проверяем профиль и сигналы перед возобновлением.");
             }
+            if(_explosiveMode && !_dryRun && !_calibrating) RunExplosiveStep(now);
             if(_autoLocate) {
                 if(!Native.ClientSize(_window,out int width,out int height)) { if(!PauseIfUnavailable()) Disarm("Невозможно проверить размер клиентской области"); return; }
                 if(_calibrationWidth!=0 && (width!=_calibrationWidth || height!=_calibrationHeight)) { _needsCalibration=true; }
