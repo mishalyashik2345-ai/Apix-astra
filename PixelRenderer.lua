@@ -78,25 +78,45 @@ end
 -- «Взрывоопасный»: mark the first visible target nameplate so the desktop can
 -- click its coordinates. Fail closed: any error hides the marker and is logged.
 local markerFrame
+local function isExplosiveUnit(unit,cfg)
+    if type(unit)~='string' or type(UnitExists)~='function' or type(UnitName)~='function' then return false end
+    local existsOk,exists=pcall(UnitExists,unit)
+    if not existsOk or not exists then return false end
+    local nameOk,name=pcall(UnitName,unit)
+    if not nameOk or type(name)~='string' or name=='' then return false end
+    local lowered=name:lower()
+    local object=type(cfg.object)=='string' and cfg.object:lower() or ''
+    local affix=type(cfg.affix)=='string' and cfg.affix:lower() or ''
+    return (object~='' and (lowered==object or lowered:find(object,1,true)~=nil))
+        or (affix~='' and lowered==affix)
+end
+local function plateForUnit(unit)
+    if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlateForUnit)=='function' then
+        local ok,plate=pcall(C_NamePlate.GetNamePlateForUnit,unit)
+        if ok and plate then return plate end
+    end
+    return nil
+end
 local function explosivePlate()
     local cfg=A.Explosive
-    for i=1,20 do
-        local unit='nameplate'..i
-        local plate
-        if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlateForUnit)=='function' then
-            local ok,result=pcall(C_NamePlate.GetNamePlateForUnit,unit)
-            if ok then plate=result end
-        end
-        if not plate then plate=_G[unit] end
-        if plate and type(UnitExists)=='function' and UnitExists(unit) then
-            local name=UnitName(unit)
-            if type(name)=='string' and name~='' then
-                local lowered=name:lower()
-                local object=cfg.object:lower()
-                if lowered==object or lowered:find(object,1,true) or lowered==cfg.affix:lower() then
-                    return plate
-                end
+    if type(cfg)~='table' then return nil end
+    -- Prefer the API's actual visible-nameplate list. The old 1..20 token
+    -- scan could silently miss a valid target with a higher/recycled token.
+    if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlates)=='function' then
+        local ok,plates=pcall(C_NamePlate.GetNamePlates)
+        if ok and type(plates)=='table' then
+            for _,plate in pairs(plates) do
+                local unit=plate and (plate.unitToken or (plate.UnitFrame and plate.UnitFrame.unit))
+                if isExplosiveUnit(unit,cfg) then return plate end
             end
+        end
+    end
+    -- Compatibility fallback for Legion clients without a usable visible-list API.
+    for i=1,40 do
+        local unit='nameplate'..i
+        if isExplosiveUnit(unit,cfg) then
+            local plate=plateForUnit(unit) or _G['NamePlate'..i]
+            if plate then return plate end
         end
     end
 end
