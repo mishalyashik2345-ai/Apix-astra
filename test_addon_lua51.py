@@ -292,7 +292,7 @@ lua.execute('ApixDB=savedDB'); A.InitConfig()
 # «Взрывоопасный»: Config.lua is the single source; the marker attaches only to
 # the target nameplate and disappears with it (fail closed, no errors without one).
 assert A.Explosive.affix=='Взрывоопасный' and A.Explosive.object=='Взрывчатка скверны'
-assert A.Explosive.marker=='#FF00FF'
+assert A.Explosive.marker=='#80FF00'
 lua.execute("frameCountBefore=#frames")
 A.UpdateExplosiveMarker()
 lua.execute("assert(#frames==frameCountBefore,'no marker frame without a nameplate')")

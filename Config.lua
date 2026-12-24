@@ -28,7 +28,7 @@ A.DefaultSpellAliases={
 A.Explosive={
     affix='Взрывоопасный',      -- affix/key that marks the mechanic
     object='Взрывчатка скверны',-- object whose nameplate must be clicked
-    marker='#FF00FF',           -- opaque marker colour; must stay clear of every profile colour
+    marker='#80FF00',           -- opaque marker colour; must stay clear of every profile colour
 }
 function A.InitConfig()
     if type(ApixDB) ~= 'table' then ApixDB = {} end

@@ -12,7 +12,7 @@ public static class ExplosiveTargeting
 {
     public const string AffixName = "Взрывоопасный";
     public const string ObjectName = "Взрывчатка скверны";
-    public const string MarkerHex = "#FF00FF";
+    public const string MarkerHex = "#80FF00";
     public const int Tolerance = 10;
     // Confidence bounds for the marker square in client pixels.
     public const int MinSide = 4, MaxSide = 96, MinPixels = 16, MaxPixels = 40_000;

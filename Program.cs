@@ -267,23 +267,23 @@ try {
     Check(!AddonInstaller.Files.Any(n=>File.Exists(Path.Combine(addonTarget,n))),"rollback removes newly created files");
 } finally { if(Directory.Exists(game)) Directory.Delete(game,true); }
 // --- «Взрывоопасный»: marker discovery is pure, confident and fail-closed. ---
-Check(ExplosiveTargeting.AffixName=="Взрывоопасный" && ExplosiveTargeting.ObjectName=="Взрывчатка скверны" && ExplosiveTargeting.MarkerHex=="#FF00FF","explosive names and marker colour are fixed");
+Check(ExplosiveTargeting.AffixName=="Взрывоопасный" && ExplosiveTargeting.ObjectName=="Взрывчатка скверны" && ExplosiveTargeting.MarkerHex=="#80FF00","explosive names and marker colour are fixed");
 Check(!ExplosiveTargeting.ConflictsWith(profile.Triggers.Select(t=>t.Color).Append(profile.Identity!.Color)),"marker stays clear of the fixture palette");
-Check(ExplosiveTargeting.ConflictsWith([new Rgb(250,0,255)]),"near-marker reserved colour is a conflict");
+Check(ExplosiveTargeting.ConflictsWith([new Rgb(132,251,4)]),"near-marker reserved colour is a conflict");
 Check(ExplosiveTargeting.Find(Picture(160,120),[],10) is null,"no marker means no target");
 var markerHit=ExplosiveTargeting.Find(Picture(160,120,(60,40,14,ExplosiveTargeting.Marker)),[],10);
 Check(markerHit is {CenterX:67,CenterY:47,Pixels:196},"marker square located exactly");
 var noise=Picture(160,120,Enumerable.Range(0,40).Select(i=>(10+(i%20)*3,80+(i/20)*7,1,ExplosiveTargeting.Marker)).ToArray());
 Check(ExplosiveTargeting.Find(noise,[],10) is null,"scattered pixels are not a nameplate");
-var hollow=Picture(160,120,(60,40,14,ExplosiveTargeting.Marker),(60,51,14,ExplosiveTargeting.Marker),(60,43,3,ExplosiveTargeting.Marker),(71,43,3,ExplosiveTargeting.Marker));
+var hollow=Picture(160,120,(60,40,14,ExplosiveTargeting.Marker),(63,43,8,new Rgb(70,70,70)));
 Check(ExplosiveTargeting.Find(hollow,[],10) is null,"hollow outline is not a confident marker");
 var two=Picture(160,120,(20,60,8,ExplosiveTargeting.Marker),(100,30,18,ExplosiveTargeting.Marker));
 Check(ExplosiveTargeting.Find(two,[],10) is {CenterX:109,CenterY:39},"largest confident marker wins");
-Check(ExplosiveTargeting.Find(Picture(160,120,(60,40,14,ExplosiveTargeting.Marker)),[new Rgb(250,0,255)],10) is null,"palette clash fails closed");
+Check(ExplosiveTargeting.Find(Picture(160,120,(60,40,14,ExplosiveTargeting.Marker)),[new Rgb(132,251,4)],10) is null,"palette clash fails closed");
 string configLua=File.ReadAllText(Path.Combine(fixtureDir.FullName,"Config.lua"));
 Check(configLua.Contains("affix='Взрывоопасный'"),"Config.lua affix mirrors ExplosiveTargeting");
 Check(configLua.Contains("object='Взрывчатка скверны'"),"Config.lua object mirrors ExplosiveTargeting");
-Check(configLua.Contains("marker='#FF00FF'"),"Config.lua marker mirrors ExplosiveTargeting");
+Check(configLua.Contains("marker='#80FF00'"),"Config.lua marker mirrors ExplosiveTargeting");
 string shellXaml=File.ReadAllText(Path.Combine(fixtureDir.FullName,"MainWindow.xaml"));
 Check(shellXaml.Contains("Аддон Apix "+AddonInstaller.RequiredVersion),"shell addon badge follows RequiredVersion");
 Check(shellXaml.Contains("Взрывоопасный · ВЫКЛ") && shellXaml.Contains("ExplosiveMode_Click"),"explosive toggle lives in the main menu");
