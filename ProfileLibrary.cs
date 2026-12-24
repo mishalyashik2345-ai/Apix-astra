@@ -66,7 +66,7 @@ public sealed class ProfileLibrary(string directory)
                 if(new FileInfo(file).Length>4_000_000) throw new ImportException("Файл слишком велик.");
                 var p=ProfileCodec.Read(File.ReadAllText(file));
                 if(p.Profile.Identity is null) throw new ImportException("Нет identity.");
-                if(entries.Any(x=>x.Profile.Identity?.StableKey==p.Profile.Identity.StableKey)) throw new ImportException("Дублирующийся персонаж и специализация.");
+                if(entries.Any(x=>x.Profile.Identity?.StableKey==p.Profile.Identity.StableKey)) continue; // Same character/spec saved twice: keep the first file; a duplicate must not block auto-select.
                 entries.Add(p);
             } catch(Exception e) when(e is ImportException or IOException or UnauthorizedAccessException) { errors.Add(Path.GetFileName(file)+": "+e.Message); }
         }
@@ -80,19 +80,28 @@ public static class ProfileLocator
     {
         var valid=profiles.Where(p=>p.Profile.Identity is not null).ToList();
         if(valid.Count==0) return new(LocateState.NotFound,null,null,"Нет сохранённых профилей с identity.");
-        StoredProfile? selected=null; PixelLocation? location=null;
+        var found=new List<(StoredProfile Profile,PixelLocation Location,int Distance)>();
         foreach(var profile in valid)
         {
             var result=PixelLocator.Find(frame,profile.Profile,tolerance,area);
-            if(result.State==LocateState.Invalid) return new(LocateState.Invalid,null,null,result.Message);
             if(result.State==LocateState.Ambiguous) return new(LocateState.Ambiguous,null,null,result.Message);
-            if(result.State==LocateState.Found)
+            // A profile that cannot be located (black identity, broken geometry)
+            // must not block auto-selection from the healthy profiles.
+            if(result.State==LocateState.Invalid) continue;
+            if(result.State==LocateState.Found && result.Location is not null)
             {
-                if(selected is not null) return new(LocateState.Ambiguous,null,null,"На кадре найдено больше одного профиля. Выберите нужный вручную на странице «Профили».");
-                selected=profile; location=result.Location;
+                var loc=result.Location;
+                int distance=frame.Pixel(loc.IdentityX,loc.IdentityY).Distance(profile.Profile.Identity!.Color);
+                found.Add((profile,loc,distance));
             }
         }
-        return selected is null ? new(LocateState.NotFound,null,null,"Активный персонаж не найден среди сохранённых профилей.") : new(LocateState.Found,selected,location,"Профиль найден.");
+        if(found.Count==0) return new(LocateState.NotFound,null,null,"Активный персонаж не найден среди сохранённых профилей.");
+        var best=found.OrderBy(f=>f.Distance).ToList();
+        // Exactly one winner: if two profiles sit at the same distance from the
+        // reading, the choice would be a guess — guesses pick the wrong keys.
+        if(best.Count>1 && best[0].Distance==best[1].Distance)
+            return new(LocateState.Ambiguous,null,null,"На кадре найдено несколько профилей с одинаковым совпадением. Выберите нужный вручную на странице «Профили».");
+        return new(LocateState.Found,best[0].Profile,best[0].Location,"Профиль найден.");
     }
     // An explicit choice constrains lookup to exactly that profile; it never proves
     // identity when another character's colour falls within the same tolerance.
@@ -100,6 +109,14 @@ public static class ProfileLocator
     {
         var selected=profiles.Where(p=>p.Profile.Identity?.StableKey==stableKey).Take(2).ToArray();
         if(selected.Length!=1) return new(LocateState.Invalid,null,null,"Выбранный профиль не найден или продублирован в библиотеке.");
-        return Find(frame,selected,tolerance,area);
+        // Manual selection never falls back to another profile: report the
+        // selected profile's own problem (black identity, geometry) as-is.
+        var result=PixelLocator.Find(frame,selected[0].Profile,tolerance,area);
+        return result.State switch
+        {
+            LocateState.Found => new(LocateState.Found,selected[0],result.Location,result.Message),
+            LocateState.NotFound => new(LocateState.NotFound,null,null,result.Message),
+            _ => new(result.State,null,null,result.Message)
+        };
     }
 }

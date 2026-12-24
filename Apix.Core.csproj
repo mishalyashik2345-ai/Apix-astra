@@ -4,5 +4,22 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- All projects share the repository root: never glob foreign sources. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Models.cs" />
+    <Compile Include="Palette.cs" />
+    <Compile Include="ExportImporter.cs" />
+    <Compile Include="PixelLocator.cs" />
+    <Compile Include="ProfileLibrary.cs" />
+    <Compile Include="ProfileStartup.cs" />
+    <Compile Include="FocusPolicy.cs" />
+    <Compile Include="ClickSchedule.cs" />
+    <Compile Include="HotkeySpec.cs" />
+    <Compile Include="InputPlan.cs" />
+    <Compile Include="WindowDiscoveryRules.cs" />
+    <Compile Include="AddonInstaller.cs" />
+    <Compile Include="ExplosiveTargeting.cs" />
+  </ItemGroup>
 </Project>

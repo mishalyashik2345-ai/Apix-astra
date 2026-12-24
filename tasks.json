@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "tasks": [
-    {"label": "Сборка Apix", "type": "process", "command": "dotnet", "args": ["build", "${workspaceFolder}/Apix.App/Apix.App.csproj"], "problemMatcher": "$msCompile", "group": "build"},
-    {"label": "Проверка Apix.Core", "type": "process", "command": "dotnet", "args": ["run", "--project", "${workspaceFolder}/Apix.Core.Tests/Apix.Core.Tests.csproj"], "problemMatcher": "$msCompile", "group": "test"}
+    {"label": "Сборка Apix", "type": "process", "command": "dotnet", "args": ["build", "${workspaceFolder}/Apix.App.csproj"], "problemMatcher": "$msCompile", "group": "build"},
+    {"label": "Проверка Apix.Core", "type": "process", "command": "dotnet", "args": ["run", "--project", "${workspaceFolder}/Apix.Core.Tests.csproj"], "problemMatcher": "$msCompile", "group": "test"}
   ]
 }

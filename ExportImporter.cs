@@ -72,6 +72,15 @@ public static class ExportImporter
                 }
             }
             if(identity is null) warnings.Add("Identity отсутствует: автоматический выбор профиля невозможен.");
+            if(root.TryGetProperty("identityWarning",out var iw) && iw.ValueKind==JsonValueKind.String)
+            { string? addonWarning=iw.GetString(); if(!string.IsNullOrWhiteSpace(addonWarning)) warnings.Add("Аддон: "+addonWarning); }
+            if(identity is not null)
+            {
+                // A legacy identity colour close to an ability colour makes the
+                // screenshot pair ambiguous: warn loudly, keep the import usable.
+                var clash=triggers.FirstOrDefault(t=>t.Color.Distance(identity.Color)<=2*tolerance);
+                if(clash is not null) warnings.Add($"Цвет identity близок к цвету способности {clash.SpellId} (допуск {tolerance}): автовыбор может быть неоднозначным. Задайте другой цвет командой /apix identity color #RRGGBB и повторите экспорт.");
+            }
             if(triggers.Count==0) warnings.Add("В экспорте нет триггеров.");
             var profile=new Profile(schema,identity,pixelLayout,declared,triggers.AsReadOnly(),macros.AsReadOnly());
             var problems=Palette.FindConflicts(profile.Triggers.Select(t=>(t.SpellId.ToString(),t.Color)),tolerance);

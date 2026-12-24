@@ -11,6 +11,46 @@ public static class AddonInstaller
         "Bindings.lua", "Diagnostics.lua", "PixelRenderer.lua", "Commands.lua", "Core.lua", "Apix.toc"
     });
 
+    /// <summary>The single expected addon version for this build; Apix.toc must match (tests assert it).</summary>
+    public const string RequiredVersion="0.6.7";
+
+    public sealed record AddonCheckResult(bool FolderValid,bool AddonPresent,string InstalledVersion,bool VersionMatches)
+    {
+        public bool Ok=>FolderValid&&AddonPresent&&VersionMatches;
+    }
+
+    /// <summary>Parses "## Version:" from a TOC body; null when absent.</summary>
+    public static string? ReadTocVersion(string? tocContent)
+    {
+        if(string.IsNullOrEmpty(tocContent)) return null;
+        foreach(string raw in tocContent.Split('\n')) {
+            string line=raw.Trim();
+            if(!line.StartsWith("##",StringComparison.Ordinal)) continue;
+            int colon=line.IndexOf(':');
+            if(colon<0) continue;
+            if(!line[2..colon].Trim().Equals("Version",StringComparison.OrdinalIgnoreCase)) continue;
+            string value=line[(colon+1)..].Trim();
+            return value.Length>0?value:null;
+        }
+        return null;
+    }
+
+    /// <summary>Read-only launch check: folder, addon presence and version. Never modifies anything.</summary>
+    public static AddonCheckResult CheckInstalled(string gameRoot)
+    {
+        if(string.IsNullOrWhiteSpace(gameRoot)) return new(false,false,"",false);
+        string root;
+        try { root=NormalizeGameRoot(gameRoot); } catch(ArgumentException) { return new(false,false,"",false); }
+        if(!IsGameRoot(root)) return new(false,false,"",false);
+        string tocPath=Path.Combine(root,"Interface","AddOns","Apix","Apix.toc");
+        if(!File.Exists(tocPath)) return new(true,false,"",false);
+        try {
+            string? version=ReadTocVersion(File.ReadAllText(tocPath));
+            return new(true,true,version??"",version==RequiredVersion);
+        } catch(IOException) { return new(true,false,"",false); }
+        catch(UnauthorizedAccessException) { return new(true,false,"",false); }
+    }
+
     // Accept WoW root or a commonly selected nested folder without guessing across drives.
     public static string NormalizeGameRoot(string selection)
     {

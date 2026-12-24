@@ -1,6 +1,6 @@
 {
   "version": "0.2.0",
   "configurations": [
-    {"name": "Apix (Windows WPF)", "type": "coreclr", "request": "launch", "preLaunchTask": "Сборка Apix", "program": "${workspaceFolder}/Apix.App/bin/Debug/net8.0-windows/Apix.App.dll", "cwd": "${workspaceFolder}/Apix.App", "console": "internalConsole", "stopAtEntry": false}
+    {"name": "Apix (Windows WPF)", "type": "coreclr", "request": "launch", "preLaunchTask": "Сборка Apix", "program": "${workspaceFolder}/bin/Apix.App/Debug/net8.0-windows/Apix.App.dll", "cwd": "${workspaceFolder}", "console": "internalConsole", "stopAtEntry": false}
   ]
 }

@@ -75,7 +75,62 @@ function A.RefreshIdentity()
     A.currentIdentity=d; A.identityError=why
     paint(A.identityTexture,d and d.color,'identity')
 end
+-- «Взрывоопасный»: mark the first visible target nameplate so the desktop can
+-- click its coordinates. Fail closed: any error hides the marker and is logged.
+local markerFrame
+local function explosivePlate()
+    local cfg=A.Explosive
+    for i=1,20 do
+        local unit='nameplate'..i
+        local plate
+        if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlateForUnit)=='function' then
+            local ok,result=pcall(C_NamePlate.GetNamePlateForUnit,unit)
+            if ok then plate=result end
+        end
+        if not plate then plate=_G[unit] end
+        if plate and type(UnitExists)=='function' and UnitExists(unit) then
+            local name=UnitName(unit)
+            if type(name)=='string' and name~='' then
+                local lowered=name:lower()
+                local object=cfg.object:lower()
+                if lowered==object or lowered:find(object,1,true) or lowered==cfg.affix:lower() then
+                    return plate
+                end
+            end
+        end
+    end
+end
+function A.UpdateExplosiveMarker()
+    local cfg=A.Explosive
+    if type(cfg)~='table' then return end
+    local plate=explosivePlate()
+    if not plate then
+        if markerFrame then markerFrame:Hide() end
+        return
+    end
+    if not markerFrame then
+        local r,g,b=tostring(cfg.marker or ''):match('^#(%x%x)(%x%x)(%x%x)$')
+        if not r then return end
+        markerFrame=CreateFrame('Frame',nil,UIParent)
+        markerFrame:SetFrameStrata('TOOLTIP'); markerFrame:SetFrameLevel(1010)
+        markerFrame:EnableMouse(false)
+        markerFrame:SetSize(14,14)
+        local texture=markerFrame:CreateTexture(nil,'OVERLAY')
+        texture:SetAllPoints(markerFrame)
+        texture:SetColorTexture(tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255,1)
+    end
+    markerFrame:SetParent(plate)
+    markerFrame:ClearAllPoints()
+    markerFrame:SetPoint('CENTER',plate,'CENTER',0,0)
+    markerFrame:Show()
+end
 local function update(elapsed)
+    A.explosiveElapsed=(A.explosiveElapsed or 0)+elapsed
+    if A.explosiveElapsed>=0.1 then
+        A.explosiveElapsed=0
+        local ok,why=pcall(A.UpdateExplosiveMarker)
+        if not ok then A.DiagError('explosiveMarker',why); if markerFrame then markerFrame:Hide() end end
+    end
     A.identityElapsed=(A.identityElapsed or 0)+elapsed
     if A.identityElapsed>=0.25 then A.identityElapsed=0; A.RefreshIdentity() end
     -- Test mode must not override the safety signal.

@@ -22,6 +22,14 @@ A.DefaultSpellAliases={
     [198590]=234153,  -- Warlock: Drain Soul -> Drain Life (Legion)
     [202168]=34428,   -- Warrior: Impending Victory -> Victory Rush
 }
+-- «Взрывоопасный» mechanic: single config place. The desktop mirrors these
+-- values in ExplosiveTargeting.cs (tests cross-check both sides). The desktop
+-- clicks the nameplate that this marker is drawn over — never Tab, never macros.
+A.Explosive={
+    affix='Взрывоопасный',      -- affix/key that marks the mechanic
+    object='Взрывчатка скверны',-- object whose nameplate must be clicked
+    marker='#80FF00',           -- opaque marker colour; must stay clear of every profile colour
+}
 function A.InitConfig()
     if type(ApixDB) ~= 'table' then ApixDB = {} end
     local d = ApixDB

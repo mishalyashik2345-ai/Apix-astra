@@ -37,6 +37,21 @@ function A.NearColor(c,except)
         if tonumber(id)~=except and A.IsColor(v) and A.ColorsConflict(c,v,10) then return tonumber(id) or tostring(id) end
     end
 end
+local function hexToRgb(hex)
+    if type(hex)~='string' or not hex:match('^#%x%x%x%x%x%x$') then return nil end
+    return { tonumber(hex:sub(2,3),16), tonumber(hex:sub(4,5),16), tonumber(hex:sub(6,7),16) }
+end
+-- Identity colours are reserved: a spell colour within tolerance 10 of an
+-- identity colour would let the desktop confuse the character block with an
+-- ability block. New spell colours must never be assigned next to them.
+function A.NearIdentity(c)
+    if type(A.db)~='table' or type(A.db.identities)~='table' then return nil end
+    for key,hex in pairs(A.db.identities) do
+        local o=hexToRgb(hex)
+        if o and A.ColorsConflict(c,o,10) then return key end
+    end
+    return nil
+end
 function A.GetColor(id)
     if not A.ValidID(id) then return nil,'invalid spell ID' end
     local c=A.db.colors[id]
@@ -51,13 +66,13 @@ function A.GetColor(id)
         local n=A.db.sequence
         local layer=math.floor((n-1)/64)
         c=hsv((n*0.618033988749895)%1,({1,.82,.65,.48})[(layer%4)+1],({1,.82,.65,.48})[(math.floor(layer/4)%4)+1])
-        if A.IsColor(c) and not A.ColorsConflict(c,{0,0,0},10) and not A.NearColor(c,id) then A.db.colors[id]=c; return c end
+        if A.IsColor(c) and not A.ColorsConflict(c,{0,0,0},10) and not A.NearColor(c,id) and not A.NearIdentity(c) then A.db.colors[id]=c; return c end
     end
     -- If the bounded HSV search is exhausted, try a permuted RGB lattice.
     for i=1,N-1 do
         local index=(i*577)%N
         c=palette(index)
-        if A.IsColor(c) and not A.NearColor(c,id) then A.db.colors[id]=c; return c end
+        if A.IsColor(c) and not A.NearColor(c,id) and not A.NearIdentity(c) then A.db.colors[id]=c; return c end
     end
     return nil,'нет безопасного цвета; /apix colors rebuild CONFIRM'
 end
@@ -67,6 +82,8 @@ function A.SetColor(id,hex)
     if not A.IsColor(c) or A.ColorsConflict(c,{0,0,0},10) then return false,'Чёрный и близкие к нему цвета зарезервированы.' end
     local other=A.NearColor(c,id)
     if other then return false,'Цвет слишком близок к spellID '..tostring(other)..' (tolerance 10).' end
+    local nearId=A.NearIdentity(c)
+    if nearId then return false,'Цвет слишком близок к identity-цвету другого персонажа/спека. Выберите другой.' end
     A.db.colors[id]=c; return true
 end
 function A.RebuildColors()
@@ -78,8 +95,19 @@ function A.RebuildColors()
     end
     table.sort(ids)
     if #ids>N-1 then return false,'Больше 1727 цветов; перестройка отменена.' end
-    local new={}
-    for i,id in ipairs(ids) do new[id]=palette((i*577)%N) end
+    -- Lattice points differ by multiples of 23, so distinct indices are always
+    -- farther apart than 2*tolerance; skip indices that hit an identity colour.
+    local new,claimed={},{}
+    for i,id in ipairs(ids) do
+        local index=(i*577)%N
+        local c=palette(index)
+        local steps=0
+        while steps<N and (claimed[index] or A.NearIdentity(c)) do
+            index=(index+1)%N; c=palette(index); steps=steps+1
+        end
+        if steps>=N then return false,'Не удалось подобрать цвета без совпадения с identity. Удалите лишние identity-цвета и повторите.' end
+        claimed[index]=true; new[id]=c
+    end
     A.db.colors=new; A.db.paletteVersion=2
     A.RebuildIconMap()
     return true,#ids

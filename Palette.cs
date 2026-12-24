@@ -60,7 +60,19 @@ public static class IdentityMatcher
     {
         if(tolerance<0 || tolerance>50) throw new ArgumentOutOfRangeException(nameof(tolerance));
         if(reading is null || reading.Value.Distance(Rgb.Black)<=tolerance) return null;
-        var matches=profiles.Where(p=>p.Identity is not null && p.Identity.Color.Distance(reading.Value)<=tolerance).Take(2).ToList();
-        return matches.Count==1?matches[0]:null;
+        // Legacy profiles may sit within tolerance of each other. When several
+        // stored colours match a reading, the single closest one wins; only an
+        // exact tie (same distance) stays unresolvable, because guessing could
+        // select another character and send its keybinds.
+        Profile? best=null; int bestDistance=int.MaxValue; bool tie=false;
+        foreach(var profile in profiles)
+        {
+            if(profile.Identity is null) continue;
+            int distance=profile.Identity.Color.Distance(reading.Value);
+            if(distance>tolerance) continue;
+            if(best is null || distance<bestDistance) { best=profile; bestDistance=distance; tie=false; }
+            else if(distance==bestDistance) tie=true;
+        }
+        return best is not null && !tie?best:null;
     }
 }

@@ -39,9 +39,14 @@ function A.BuildExport()
         if not target then return nil,'Ошибка alias '..id..': '..tostring(why) end
         aliases[#aliases+1]='{"spellID":'..id..',"targetSpellID":'..target..'}'
     end
-    local identity=A.db.identityEnabled and A.GetIdentity() or nil
+    local identity,identityWhy
+    if A.db.identityEnabled then identity,identityWhy=A.GetIdentity() end
+    if not identity and identityWhy then
+        A.Print('Экспорт без identity: '..identityWhy..'. Автовыбор профиля в Apix работать не будет для этого персонажа.')
+    end
+    local identityWarning=identityWhy and (',"identityWarning":'..A.Quote(identityWhy)) or ''
     local x,y=A.IdentityPosition()
-    return 'APIX_EXPORT:{"schemaVersion":2,"identity":'..A.IdentityJSON(identity)..',"pixelLayout":{"unit":"ui","spell":{"x":'..A.db.x..',"y":'..A.db.y..',"size":'..A.db.size..'},"identity":{"x":'..x..',"y":'..y..',"size":'..A.db.identitySize..'}},"colorTolerance":10,"bindingSource":"visible-action-buttons","aliases":['..table.concat(aliases,',')..'],"triggers":['..table.concat(entries,',')..'],"macros":['..table.concat(macroEntries,',')..']}',nil,#ids,#macros,#warnings
+    return 'APIX_EXPORT:{"schemaVersion":2,"identity":'..A.IdentityJSON(identity)..identityWarning..',"pixelLayout":{"unit":"ui","spell":{"x":'..A.db.x..',"y":'..A.db.y..',"size":'..A.db.size..'},"identity":{"x":'..x..',"y":'..y..',"size":'..A.db.identitySize..'}},"colorTolerance":10,"bindingSource":"visible-action-buttons","aliases":['..table.concat(aliases,',')..'],"triggers":['..table.concat(entries,',')..'],"macros":['..table.concat(macroEntries,',')..']}',nil,#ids,#macros,#warnings
 end
 
 local function ShowCopyWindow(text,titleText)

@@ -33,10 +33,9 @@ internal static class Native
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
-    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
-    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd,ref Point point);
-    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(nint hwnd,ref Point point);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd,ref Point point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd,uint flags);
     [DllImport("user32.dll",SetLastError=true)] private static extern uint SendInput(uint n,Input[] inputs,int size);
@@ -139,39 +138,6 @@ internal static class Native
         return ScreenToClient(w.Handle,ref client) && GetClientRect(w.Handle,out var rect) &&
             client.X>=0 && client.Y>=0 && client.X<rect.Right-rect.Left && client.Y<rect.Bottom-rect.Top;
     }
-    internal static bool LoginReady(GameWindow w) => Valid(w) && GetForegroundWindow()==w.Handle &&
-        new[]{0x10,0x11,0x12,0x5B,0x5C,0x01,0x02}.All(k=>(GetAsyncKeyState(k)&0x8000)==0);
-    internal static bool ClickLoginPoint(GameWindow w,int x,int y)
-    {
-        if(!LoginReady(w) || !GetClientRect(w.Handle,out var r) || x<0 || y<0 || x>=r.Right || y>=r.Bottom) return false;
-        var pt=new Point {X=x,Y=y}; if(!ClientToScreen(w.Handle,ref pt) || !SetCursorPos(pt.X,pt.Y)) return false;
-        if(!LoginReady(w) || !PointerOnGame(w)) return false;
-        Input[] seq=[new() {Type=0,Data=new InputUnion { Mouse=new MouseInput {Flags=0x0002}}}, new() {Type=0,Data=new InputUnion {Mouse=new MouseInput {Flags=0x0004}}}];
-        uint n=SendInput(2,seq,Marshal.SizeOf<Input>());
-        if(n==1) SendInput(1,[seq[1]],Marshal.SizeOf<Input>());
-        return n==2;
-    }
-    internal static bool MoveLoginPointer(GameWindow w,int x,int y)
-    {
-        if(!LoginReady(w) || !GetClientRect(w.Handle,out var r) || x<0 || y<0 || x>=r.Right || y>=r.Bottom) return false;
-        var pt=new Point {X=x,Y=y};
-        return ClientToScreen(w.Handle,ref pt) && SetCursorPos(pt.X,pt.Y) && LoginReady(w) && PointerOnGame(w);
-    }
-    internal static bool ScrollLogin(GameWindow w,int x,int y,int amount)
-    {
-        if(!LoginReady(w) || !GetClientRect(w.Handle,out var r) || x<0 || y<0 || x>=r.Right || y>=r.Bottom) return false;
-        var pt=new Point {X=x,Y=y}; if(!ClientToScreen(w.Handle,ref pt) || !SetCursorPos(pt.X,pt.Y) || !LoginReady(w) || !PointerOnGame(w)) return false;
-        var input=new Input {Type=0,Data=new InputUnion { Mouse=new MouseInput {Flags=0x0800,MouseData=unchecked((uint)amount)} }};
-        return SendInput(1,[input],Marshal.SizeOf<Input>())==1;
-    }
-    internal static bool SendLoginChar(GameWindow w,char character)
-    {
-        if(!LoginReady(w)) return false;
-        Input[] seq=[new() {Type=1,Data=new InputUnion {Keyboard=new KeyInput {Vk=0,Scan=character,Flags=4}}},new() {Type=1,Data=new InputUnion {Keyboard=new KeyInput {Vk=0,Scan=character,Flags=6}}}];
-        uint n=SendInput(2,seq,Marshal.SizeOf<Input>());
-        if(n==1) SendInput(1,[seq[1]],Marshal.SizeOf<Input>());
-        return n==2;
-    }
     private static Input Convert(InputStep s) => s.Device==InputDevice.Keyboard
         ? new Input { Type=1, Data=new InputUnion {Keyboard=new KeyInput {Vk=s.VirtualKey, Flags=(s.Up?2u:0u)|(s.Extended?1u:0u)} } }
         : new Input { Type=0, Data=new InputUnion {Mouse=new MouseInput {MouseData=s.MouseData,Flags=s.MouseFlag} } };
@@ -199,5 +165,25 @@ internal static class Native
         if(releases.Length>0) SendInput((uint)releases.Length,releases,Marshal.SizeOf<Input>());
         error=$"SendInput принял {sent} из {inputs.Length} событий; попытка освобождения отправленных нажатий выполнена";
         return InputSendResult.Failed;
+    }
+    // Moves the pointer to a client coordinate and left-clicks: how the
+    // explosive mode selects a nameplate target. Focus and occlusion are
+    // re-checked after the move; a click is never sent blindly.
+    internal static InputSendResult ClickClient(GameWindow w,int clientX,int clientY,out string error)
+    {
+        error="";
+        if(!Exists(w)) { error="окно закрыто или PID изменился"; return InputSendResult.Failed; }
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="окно свёрнуто или потеряло фокус"; return InputSendResult.FocusLost; }
+        var point=new Point {X=clientX,Y=clientY};
+        if(!ClientToScreen(w.Handle,ref point)) { error="не удалось вычислить экранные координаты неймплейта"; return InputSendResult.Failed; }
+        if(!SetCursorPos(point.X,point.Y)) { error="не удалось переместить указатель к неймплейту"; return InputSendResult.Failed; }
+        if(!Exists(w)) { error="окно закрылось во время клика"; return InputSendResult.Failed; }
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="фокус изменился во время клика"; return InputSendResult.FocusLost; }
+        if(!PointerOnGame(w)) { error="точка неймплейта перекрыта другим окном; клик отменён"; return InputSendResult.PointerOutside; }
+        var plan=InputPlanner.Create("BUTTON1");
+        if(plan is null) { error="кнопка мыши недоступна"; return InputSendResult.Failed; }
+        var inputs=plan.Steps.Select(Convert).ToArray();
+        uint sent=SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<Input>());
+        return sent==(uint)inputs.Length ? InputSendResult.Sent : InputSendResult.Failed;
     }
 }

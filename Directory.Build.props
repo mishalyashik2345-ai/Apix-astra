@@ -1,0 +1,10 @@
+<Project>
+  <!-- All three projects (Apix.App, Apix.Core, Apix.Core.Tests) live in the
+       repository root, so their intermediate and output folders must be
+       split per project or restore/build would clobber a shared obj/ and bin/. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
