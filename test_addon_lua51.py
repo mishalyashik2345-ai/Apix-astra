@@ -69,6 +69,16 @@ load = lua.eval('function(code, name, A) return assert(loadstring(code))(name,A)
 for name in ['Utils.lua','Config.lua','ColorManager.lua','Identity.lua','HekiliReader.lua','Bindings.lua','Diagnostics.lua','PixelRenderer.lua','Commands.lua','Core.lua']:
     load((root/name).read_text(), 'Apix', A)
 lua.execute("frames[#frames].OnEvent(frames[#frames], 'ADDON_LOADED','Apix')")
+# Explosive targeting must discover visible nameplates beyond the old 1..20 limit.
+lua.execute(r'''
+explosiveTestPlate=mkframe()
+C_NamePlate={GetNamePlates=function() return {} end,
+  GetNamePlateForUnit=function(unit) if unit=='nameplate21' then return explosiveTestPlate end end}
+function UnitExists(unit) return unit=='nameplate21' end
+function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
+''')
+marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveTestPlate and frames[#frames].shown end")(A)
+assert marker_found, 'explosive marker should attach to the matching visible nameplate beyond token 20'
 assert A.ResolveSpellAlias(115356) == 17364
 n,err,count,macros,warnings=A.ScanButtons(); assert (n,count,macros,warnings)==(2,2,2,1)
 def export():
