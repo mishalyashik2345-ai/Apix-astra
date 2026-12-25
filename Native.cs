@@ -177,8 +177,18 @@ internal static class Native
         var point=new Point {X=clientX,Y=clientY};
         if(!ClientToScreen(w.Handle,ref point)) { error="не удалось вычислить экранные координаты неймплейта"; return InputSendResult.Failed; }
         if(!SetCursorPos(point.X,point.Y)) { error="не удалось переместить указатель к неймплейту"; return InputSendResult.Failed; }
+
+        // Let WoW process WM_MOUSEMOVE and update its secure mouseover unit
+        // before the button event. Sending move+click back-to-back can click
+        // the previous hit-test target on a busy game frame.
+        Thread.Sleep(40);
+
         if(!Exists(w)) { error="окно закрылось во время клика"; return InputSendResult.Failed; }
         if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="фокус изменился во время клика"; return InputSendResult.FocusLost; }
+        if(!GetCursorPos(out var current) || Math.Abs(current.X-point.X)>2 || Math.Abs(current.Y-point.Y)>2) {
+            error="указатель смещён после наведения; клик отменён для защиты от выбора другой цели";
+            return InputSendResult.PointerOutside;
+        }
         if(!PointerOnGame(w)) { error="точка неймплейта перекрыта другим окном; клик отменён"; return InputSendResult.PointerOutside; }
         var plan=InputPlanner.Create("BUTTON1");
         if(plan is null) { error="кнопка мыши недоступна"; return InputSendResult.Failed; }
