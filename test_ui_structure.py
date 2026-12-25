@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parent
 window=root/'MainWindow.xaml'
 code=(root/'MainWindow.xaml.cs').read_text(encoding='utf-8')
+native=(root/'Native.cs').read_text(encoding='utf-8')
+addon=(root/'PixelRenderer.lua').read_text(encoding='utf-8')
 raw=window.read_text(encoding='utf-8')
 xaml=ET.parse(window).getroot()
 x='{http://schemas.microsoft.com/winfx/2006/xaml}'
@@ -124,6 +126,10 @@ assert re.search(r'ExplosiveMode_Click\s*\(',code)
 assert 'ExplosiveTargeting.Find' in code and 'Native.ClickClient' in code
 assert 'ExplosiveTargeting.ConflictsWith' in code
 assert 'RunExplosiveStep(now)' in code
+assert 'private async Task RunExplosiveStep(long now)' in code
+assert 'ClickClientAsync' in code and 'Task.Delay(40,cancellationToken)' in native
+assert 'unitFrame.healthBar or unitFrame.HealthBar' in addon
+assert "A.diag.explosiveTargetState" in addon
 
 # Game folder gate: first-run prompt, persisted path, addon version from the
 # single RequiredVersion source; start is blocked until the setup is valid.
