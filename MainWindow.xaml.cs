@@ -43,8 +43,9 @@ public partial class MainWindow : Window
     private string? _exportText;
     private GameWindow? _window;
     private bool _armed, _focusPaused, _hotkeyRegistered, _dryRun, _autoLocate, _needsCalibration, _calibrating;
-    private bool _explosiveMode, _explosiveConflictLogged;
-    private int _explosiveLastX=-1, _explosiveLastY=-1;
+    private bool _explosiveMode, _explosiveConflictLogged, _explosiveClickPending;
+    private string? _explosiveDetectionState;
+    private CancellationTokenSource? _explosiveClickCts;
     private long _lastExplosiveScan=long.MinValue/2, _lastExplosiveClick=long.MinValue/2;
     private string? _gameFolderError, _addonError;
     private const int ExplosiveScanIntervalMs=100, ExplosiveClickCooldownMs=350;
@@ -648,7 +649,10 @@ public partial class MainWindow : Window
     }
     private void ResetExplosiveState()
     {
-        _explosiveLastX=-1; _explosiveLastY=-1;
+        _explosiveClickCts?.Cancel();
+        _explosiveClickCts=null;
+        _explosiveClickPending=false;
+        _explosiveDetectionState=null;
         _lastExplosiveScan=long.MinValue/2; _lastExplosiveClick=long.MinValue/2;
         _explosiveConflictLogged=false;
     }
@@ -671,11 +675,12 @@ public partial class MainWindow : Window
             ?"Режим «Взрывоопасный» включён: цель «Взрывчатка скверны» выбирается кликом по координатам её неймплейта."
             :"Режим «Взрывоопасный» выключен: обычное поведение бота.";
     }
-    private void RunExplosiveStep(long now)
+    private async Task RunExplosiveStep(long now)
     {
-        if(now-_lastExplosiveScan<ExplosiveScanIntervalMs) return;
+        if(now-_lastExplosiveScan<ExplosiveScanIntervalMs || _explosiveClickPending) return;
         _lastExplosiveScan=now;
-        if(_window is null || !Native.Valid(_window) || Native.GetForegroundWindow()!=_window.Handle) return;
+        var game=_window;
+        if(game is null || !Native.Valid(game) || Native.GetForegroundWindow()!=game.Handle) return;
         var reserved=new List<Rgb>();
         if(_runningProfile is not null) {
             reserved.AddRange(_runningProfile.Triggers.Select(t=>t.Color));
@@ -688,26 +693,54 @@ public partial class MainWindow : Window
             }
             return;
         }
-        var frame=Native.CaptureClient(_window);
-        if(frame is null) return;
+        var frame=Native.CaptureClient(game);
+        if(frame is null) {
+            if(_explosiveDetectionState!="capture-failed") {
+                _explosiveDetectionState="capture-failed";
+                Log("Взрывоопасный: не удалось захватить клиентскую область WoW; клик не выполняется.");
+            }
+            return;
+        }
         var hit=ExplosiveTargeting.Find(frame,reserved);
-        if(hit is null) { _explosiveLastX=-1; _explosiveLastY=-1; return; }
+        if(hit is null) {
+            if(_explosiveDetectionState!="marker-not-found") {
+                _explosiveDetectionState="marker-not-found";
+                Log($"Взрывоопасный: зелёный маркер не найден в захваченном кадре {frame.Width}×{frame.Height}; клик не выполняется.");
+            }
+            return;
+        }
         var target=hit.Value;
-
-        // Do not assume SendInput means WoW selected the unit. The addon hides
-        // the marker only after UnitIsUnit('target', unit) confirms selection.
-        // Until then, retry the same confidently detected marker after cooldown.
+        if(_explosiveDetectionState!="marker-found") {
+            _explosiveDetectionState="marker-found";
+            Log($"Взрывоопасный: маркер обнаружен в кадре {frame.Width}×{frame.Height}, координаты клиента ({target.CenterX},{target.CenterY}), пикселей={target.Pixels}.");
+        }
         if(now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
-        var click=Native.ClickClient(_window,target.CenterX,target.CenterY,out string clickError);
-        if(click==InputSendResult.Sent) {
-            _explosiveLastX=target.CenterX; _explosiveLastY=target.CenterY;
-            _lastExplosiveClick=now;
-            Log($"Взрывоопасный: клик отправлен по маркеру неймплейта ({target.CenterX},{target.CenterY}); ожидаю подтверждение выбора цели.");
-        } else if(click==InputSendResult.FocusLost) {
-            if(!PauseIfUnavailable()) EnterFocusPause();
-        } else {
-            _lastExplosiveClick=now;
-            Log("Взрывоопасный: клик по неймплейту не отправлен: "+clickError);
+
+        // Move first, let WoW update mouseover on its next frames, then click.
+        // The asynchronous wait must not block the normal 5 ms action loop.
+        var epoch=_safetyEpoch;
+        var cts=new CancellationTokenSource();
+        _explosiveClickCts=cts;
+        _explosiveClickPending=true;
+        _lastExplosiveClick=now;
+        try {
+            var (click,clickError)=await Native.ClickClientAsync(game,target.CenterX,target.CenterY,cts.Token);
+            if(cts.IsCancellationRequested || epoch!=_safetyEpoch || !_armed || !_explosiveMode || _dryRun || !ReferenceEquals(_window,game)) return;
+            if(click==InputSendResult.Sent) {
+                Log($"Взрывоопасный: клик отправлен по health bar неймплейта ({target.CenterX},{target.CenterY}); ожидаю подтверждение выбора цели.");
+            } else if(click==InputSendResult.FocusLost) {
+                if(!PauseIfUnavailable()) EnterFocusPause();
+            } else {
+                Log("Взрывоопасный: клик по неймплейту не отправлен: "+clickError);
+            }
+        } catch(Exception ex) {
+            if(!cts.IsCancellationRequested) Log("Взрывоопасный: ошибка клика по неймплейту: "+ex.Message);
+        } finally {
+            if(ReferenceEquals(_explosiveClickCts,cts)) {
+                _explosiveClickCts=null;
+                _explosiveClickPending=false;
+            }
+            cts.Dispose();
         }
     }
     private async void BeginCalibration(GameWindow game,Profile? profile,int tolerance,int area)
@@ -775,7 +808,7 @@ public partial class MainWindow : Window
                 StateLabel.Text="Фокус WoW восстановлен: проверка профиля и блоков";
                 Log("Фокус WoW восстановлен. Проверяем профиль и сигналы перед возобновлением.");
             }
-            if(_explosiveMode && !_dryRun && !_calibrating) RunExplosiveStep(now);
+            if(_explosiveMode && !_dryRun && !_calibrating) _=RunExplosiveStep(now);
             if(_autoLocate) {
                 if(!Native.ClientSize(_window,out int width,out int height)) { if(!PauseIfUnavailable()) Disarm("Невозможно проверить размер клиентской области"); return; }
                 if(_calibrationWidth!=0 && (width!=_calibrationWidth || height!=_calibrationHeight)) { _needsCalibration=true; }
