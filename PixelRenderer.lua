@@ -114,7 +114,7 @@ local function explosivePlate()
     for i=1,40 do
         local unit='nameplate'..i
         if isExplosiveUnit(unit,cfg) then
-            local plate=plateForUnit(unit) or _G['NamePlate'..i]
+            local plate=plateForUnit(unit) or _G['NamePlate'..i] or _G[unit]
             if plate then return plate,unit end
         end
     end
