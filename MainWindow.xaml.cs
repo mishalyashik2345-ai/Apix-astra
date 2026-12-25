@@ -43,7 +43,7 @@ public partial class MainWindow : Window
     private string? _exportText;
     private GameWindow? _window;
     private bool _armed, _focusPaused, _hotkeyRegistered, _dryRun, _autoLocate, _needsCalibration, _calibrating;
-    private bool _explosiveMode, _explosiveMarkerSeen, _explosiveConflictLogged;
+    private bool _explosiveMode, _explosiveConflictLogged;
     private int _explosiveLastX=-1, _explosiveLastY=-1;
     private long _lastExplosiveScan=long.MinValue/2, _lastExplosiveClick=long.MinValue/2;
     private string? _gameFolderError, _addonError;
@@ -648,7 +648,7 @@ public partial class MainWindow : Window
     }
     private void ResetExplosiveState()
     {
-        _explosiveMarkerSeen=false; _explosiveLastX=-1; _explosiveLastY=-1;
+        _explosiveLastX=-1; _explosiveLastY=-1;
         _lastExplosiveScan=long.MinValue/2; _lastExplosiveClick=long.MinValue/2;
         _explosiveConflictLogged=false;
     }
@@ -691,7 +691,7 @@ public partial class MainWindow : Window
         var frame=Native.CaptureClient(_window);
         if(frame is null) return;
         var hit=ExplosiveTargeting.Find(frame,reserved);
-        if(hit is null) { _explosiveMarkerSeen=false; _explosiveLastX=-1; _explosiveLastY=-1; return; }
+        if(hit is null) { _explosiveLastX=-1; _explosiveLastY=-1; return; }
         var target=hit.Value;
 
         // Do not assume SendInput means WoW selected the unit. The addon hides
@@ -700,7 +700,7 @@ public partial class MainWindow : Window
         if(now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
         var click=Native.ClickClient(_window,target.CenterX,target.CenterY,out string clickError);
         if(click==InputSendResult.Sent) {
-            _explosiveMarkerSeen=true; _explosiveLastX=target.CenterX; _explosiveLastY=target.CenterY;
+            _explosiveLastX=target.CenterX; _explosiveLastY=target.CenterY;
             _lastExplosiveClick=now;
             Log($"Взрывоопасный: клик отправлен по маркеру неймплейта ({target.CenterX},{target.CenterY}); ожидаю подтверждение выбора цели.");
         } else if(click==InputSendResult.FocusLost) {
