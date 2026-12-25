@@ -107,7 +107,7 @@ local function explosivePlate()
         if ok and type(plates)=='table' then
             for _,plate in pairs(plates) do
                 local unit=plate and (plate.unitToken or (plate.UnitFrame and plate.UnitFrame.unit))
-                if isExplosiveUnit(unit,cfg) then return plate end
+                if isExplosiveUnit(unit,cfg) then return plate,unit end
             end
         end
     end
@@ -116,20 +116,94 @@ local function explosivePlate()
         local unit='nameplate'..i
         if isExplosiveUnit(unit,cfg) then
             local plate=plateForUnit(unit) or _G['NamePlate'..i]
-            if plate then return plate end
+            if plate then return plate,unit end
         end
     end
 end
+local function hideExplosiveMarker()
+    if markerFrame then markerFrame:Hide() end
+end
 function A.UpdateExplosiveMarker()
     local cfg=A.Explosive
-    if type(cfg)~='table' then return end
-    local plate=explosivePlate()
-    if not plate then
-        if markerFrame then markerFrame:Hide() end
-        return
+    if type(cfg)~='table' then hideExplosiveMarker(); return end
+    local plate,unit=explosivePlate()
+    if not plate or not unit then hideExplosiveMarker(); return end
+
+    -- Once WoW confirms this unit is the current target, stop presenting the
+    -- click signal. The desktop retries while the marker remains visible, so a
+    -- missed OS click is retried but a successful target selection is not spammed.
+    if type(UnitIsUnit)=='function' then
+        local selectedOk,selected=pcall(UnitIsUnit,'target',unit)
+        if selectedOk and selected then hideExplosiveMarker(); return end
     end
+
     if not markerFrame then
-        local r,g,b=tostring(cfg.marker or ''):match('^#(%x%x)(%x%x)(%x%x)$')
+        local r,g,b=tostring(cfg.marker or ''):match('^#(%x%x)(%x%x)(%x%x)
+local function update(elapsed)
+    A.explosiveElapsed=(A.explosiveElapsed or 0)+elapsed
+    if A.explosiveElapsed>=0.05 then
+        A.explosiveElapsed=0
+        local ok,why=pcall(A.UpdateExplosiveMarker)
+        if not ok then A.DiagError('explosiveMarker',why); if markerFrame then markerFrame:Hide() end end
+    end
+    A.identityElapsed=(A.identityElapsed or 0)+elapsed
+    if A.identityElapsed>=0.25 then A.identityElapsed=0; A.RefreshIdentity() end
+    -- Test mode must not override the safety signal.
+    local blocked,reason=A.IsTextInputBlocked()
+    A.inputGuardBlocked=blocked; A.inputGuardReason=reason
+    if blocked then A.elapsed=0; blockSpellSignal(reason); return end
+    if A.testMode then
+        paint(A.texture,{255,0,0},'spell'); paint(A.identityTexture,{0,255,255},'identity'); return
+    end
+    A.elapsed=(A.elapsed or 0)+elapsed
+    if A.elapsed<1/60 then return end
+    A.elapsed=0
+    local id,source
+    if A.db.enabled then id,source=A.GetHekiliRecommendation() else source='пиксель отключён' end
+    local c,err
+    if id then c,err=A.GetColor(id) end
+    if id and not c then source=err end
+    A.currentID=id; A.currentSource=source; A.currentColor=c
+    paint(A.texture,c,'spell')
+end
+function A.SetTestMode(enabled)
+    A.testMode=enabled
+    if enabled then A.currentID=nil; A.currentColor=nil; A.currentSource='test mode'; A.currentIdentity=nil end
+    A.DiagLog('testMode='..tostring(enabled))
+    local ok,err=pcall(function() A.RefreshIdentity(); update(1) end)
+    if not ok then A.DiagError('testMode',err) end
+end
+function A.InitPixel()
+    A.frame,A.texture=makePixel('ApixPixel')
+    A.identityFrame,A.identityTexture=makePixel('ApixIdentityPixel')
+    if not A.GeometryValid() then A.db.identityAuto=true; A.Print('Пиксели перекрывались; включена автоматическая позиция identity.') end
+    A.UpdatePixelGeometry()
+    A.InstallChatFocusHooks()
+    A.DiagLog('InitPixel')
+    local ok,err=pcall(A.RefreshIdentity)
+    if not ok then A.DiagError('initial identity',err) end
+    A.frame:SetScript('OnUpdate',function(_,elapsed)
+        local diag=A.diag
+        diag.updates=diag.updates+1; diag.lastElapsed=elapsed
+        if type(GetTime)=='function' then diag.lastUpdateTime=GetTime() end
+        local success,why=pcall(update,elapsed)
+        if not success then
+            A.DiagError('OnUpdate',why)
+            -- Fail closed: never leave an old command visible after an error.
+            paint(A.texture,nil,'spell'); paint(A.identityTexture,nil,'identity')
+        end
+    end)
+end
+function A.UpdatePixelGeometry()
+    local f=A.frame
+    f:ClearAllPoints(); f:SetPoint('TOPLEFT',UIParent,'TOPLEFT',A.db.x,-A.db.y)
+    f:SetSize(A.db.size,A.db.size); f:Show()
+    local x,y=A.IdentityPosition(); local g=A.identityFrame
+    g:ClearAllPoints(); g:SetPoint('TOPLEFT',UIParent,'TOPLEFT',x,-y)
+    g:SetSize(A.db.identitySize,A.db.identitySize); g:Show()
+    A.DiagLog('geometry: spell='..A.db.x..','..A.db.y..' size='..A.db.size..'; identity='..x..','..y..' size='..A.db.identitySize)
+end
+)
         if not r then return end
         markerFrame=CreateFrame('Frame',nil,UIParent)
         markerFrame:SetFrameStrata('TOOLTIP'); markerFrame:SetFrameLevel(1010)
@@ -139,9 +213,12 @@ function A.UpdateExplosiveMarker()
         texture:SetAllPoints(markerFrame)
         texture:SetColorTexture(tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255,1)
     end
-    markerFrame:SetParent(plate)
+    -- UnitFrame is the visible/clickable nameplate content on Legion clients;
+    -- fall back to the API frame if a custom nameplate has no UnitFrame child.
+    local anchor=plate.UnitFrame or plate
+    markerFrame:SetParent(anchor)
     markerFrame:ClearAllPoints()
-    markerFrame:SetPoint('CENTER',plate,'CENTER',0,0)
+    markerFrame:SetPoint('CENTER',anchor,'CENTER',0,0)
     markerFrame:Show()
 end
 local function update(elapsed)
