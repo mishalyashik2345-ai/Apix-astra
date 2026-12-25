@@ -126,13 +126,30 @@ function A.UpdateExplosiveMarker()
     local cfg=A.Explosive
     if type(cfg)~='table' then hideExplosiveMarker(); return end
     local plate,unit=explosivePlate()
-    if not plate or not unit then hideExplosiveMarker(); return end
+    if not plate or not unit then
+        A.diag.explosiveUnit='not-found'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='no-visible-nameplate'
+        hideExplosiveMarker()
+        return
+    end
 
     -- Keep the signal visible until WoW itself confirms that the explosive
     -- became target. The desktop can retry a missed click in the meantime.
+    local selectedState='unavailable'
     if type(UnitIsUnit)=='function' then
         local selectedOk,selected=pcall(UnitIsUnit,'target',unit)
-        if selectedOk and selected then hideExplosiveMarker(); return end
+        if selectedOk then
+            selectedState=selected and 'selected' or 'not-selected'
+            if selected then
+                A.diag.explosiveUnit=unit
+                A.diag.explosiveTargetState=selectedState
+                hideExplosiveMarker()
+                return
+            end
+        else
+            selectedState='check-error'
+        end
     end
 
     if not markerFrame then
@@ -141,12 +158,26 @@ function A.UpdateExplosiveMarker()
         markerFrame=CreateFrame('Frame',nil,UIParent)
         markerFrame:SetFrameStrata('TOOLTIP'); markerFrame:SetFrameLevel(1010)
         markerFrame:EnableMouse(false)
-        markerFrame:SetSize(14,14)
+        markerFrame:SetSize(18,18)
         local texture=markerFrame:CreateTexture(nil,'OVERLAY')
         texture:SetAllPoints(markerFrame)
         texture:SetColorTexture(tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255,1)
     end
-    local anchor=plate.UnitFrame or plate
+    -- In Legion the unit-frame's health bar is the reliable clickable
+    -- surface. The geometric center of the whole UnitFrame can be empty space
+    -- between the name text and health bar, so clicking there may do nothing.
+    local unitFrame=plate.UnitFrame
+    local anchor=unitFrame and (unitFrame.healthBar or unitFrame.HealthBar
+        or unitFrame.name or unitFrame.Name) or plate
+    local anchorKind='plate'
+    if unitFrame then
+        if anchor==unitFrame.healthBar or anchor==unitFrame.HealthBar then anchorKind='healthBar'
+        elseif anchor==unitFrame.name or anchor==unitFrame.Name then anchorKind='name'
+        else anchorKind='unitFrame' end
+    end
+    A.diag.explosiveUnit=unit
+    A.diag.explosiveAnchor=anchorKind
+    A.diag.explosiveTargetState=selectedState
     markerFrame:SetParent(anchor)
     markerFrame:ClearAllPoints()
     markerFrame:SetPoint('CENTER',anchor,'CENTER',0,0)
