@@ -12,7 +12,7 @@ public static class AddonInstaller
     });
 
     /// <summary>The single expected addon version for this build; Apix.toc must match (tests assert it).</summary>
-    public const string RequiredVersion="0.6.7";
+    public const string RequiredVersion="0.6.8";
 
     public sealed record AddonCheckResult(bool FolderValid,bool AddonPresent,string InstalledVersion,bool VersionMatches)
     {
