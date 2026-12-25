@@ -113,8 +113,8 @@ assert any(e.attrib.get('Click')=='ChooseProfile_Click' for e in xaml.iter(ns+'B
 assert any(e.attrib.get('Click')=='AutomaticProfile_Click' for e in xaml.iter(ns+'Button'))
 
 # Version badges.
-assert 'APIX 0.12.0' in raw
-assert 'Аддон Apix 0.6.7' in raw
+assert 'APIX 0.12.1' in raw
+assert 'Аддон Apix 0.6.8' in raw
 
 # «Взрывоопасный» toggle in the main menu: exact label, explicit on/off state,
 # click-based nameplate targeting (never Tab/macros) through existing capture.
