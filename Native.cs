@@ -166,34 +166,32 @@ internal static class Native
         error=$"SendInput принял {sent} из {inputs.Length} событий; попытка освобождения отправленных нажатий выполнена";
         return InputSendResult.Failed;
     }
-    // Moves the pointer to a client coordinate and left-clicks: how the
-    // explosive mode selects a nameplate target. Focus and occlusion are
-    // re-checked after the move; a click is never sent blindly.
-    internal static InputSendResult ClickClient(GameWindow w,int clientX,int clientY,out string error)
+    // Move to the nameplate, allow WoW to process mouseover, then click.
+    // Async delay keeps the WPF action loop responsive while the game updates hit testing.
+    internal static async Task<(InputSendResult Result,string Error)> ClickClientAsync(
+        GameWindow w,int clientX,int clientY,CancellationToken cancellationToken)
     {
-        error="";
-        if(!Exists(w)) { error="окно закрыто или PID изменился"; return InputSendResult.Failed; }
-        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="окно свёрнуто или потеряло фокус"; return InputSendResult.FocusLost; }
+        string error="";
+        if(!Exists(w)) return (InputSendResult.Failed,"окно закрыто или PID изменился");
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) return (InputSendResult.FocusLost,"окно свёрнуто или потеряло фокус");
         var point=new Point {X=clientX,Y=clientY};
-        if(!ClientToScreen(w.Handle,ref point)) { error="не удалось вычислить экранные координаты неймплейта"; return InputSendResult.Failed; }
-        if(!SetCursorPos(point.X,point.Y)) { error="не удалось переместить указатель к неймплейту"; return InputSendResult.Failed; }
+        if(!ClientToScreen(w.Handle,ref point)) return (InputSendResult.Failed,"не удалось вычислить экранные координаты неймплейта");
+        if(!SetCursorPos(point.X,point.Y)) return (InputSendResult.Failed,"не удалось переместить указатель к неймплейту");
 
-        // Let WoW process WM_MOUSEMOVE and update its secure mouseover unit
-        // before the button event. Sending move+click back-to-back can click
-        // the previous hit-test target on a busy game frame.
-        Thread.Sleep(40);
+        try { await Task.Delay(40,cancellationToken).ConfigureAwait(false); }
+        catch(OperationCanceledException) { return (InputSendResult.Failed,"клик отменён до отправки"); }
+        if(cancellationToken.IsCancellationRequested) return (InputSendResult.Failed,"клик отменён до отправки");
+        if(!Exists(w)) return (InputSendResult.Failed,"окно закрылось во время наведения");
+        if(!Valid(w) || GetForegroundWindow()!=w.Handle) return (InputSendResult.FocusLost,"фокус изменился во время наведения");
+        if(!GetCursorPos(out var current) || Math.Abs(current.X-point.X)>2 || Math.Abs(current.Y-point.Y)>2)
+            return (InputSendResult.PointerOutside,"указатель смещён после наведения; клик отменён для защиты от выбора другой цели");
+        if(!PointerOnGame(w)) return (InputSendResult.PointerOutside,"точка неймплейта перекрыта другим окном; клик отменён");
 
-        if(!Exists(w)) { error="окно закрылось во время клика"; return InputSendResult.Failed; }
-        if(!Valid(w) || GetForegroundWindow()!=w.Handle) { error="фокус изменился во время клика"; return InputSendResult.FocusLost; }
-        if(!GetCursorPos(out var current) || Math.Abs(current.X-point.X)>2 || Math.Abs(current.Y-point.Y)>2) {
-            error="указатель смещён после наведения; клик отменён для защиты от выбора другой цели";
-            return InputSendResult.PointerOutside;
-        }
-        if(!PointerOnGame(w)) { error="точка неймплейта перекрыта другим окном; клик отменён"; return InputSendResult.PointerOutside; }
         var plan=InputPlanner.Create("BUTTON1");
-        if(plan is null) { error="кнопка мыши недоступна"; return InputSendResult.Failed; }
+        if(plan is null) return (InputSendResult.Failed,"кнопка мыши недоступна");
         var inputs=plan.Steps.Select(Convert).ToArray();
         uint sent=SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<Input>());
-        return sent==(uint)inputs.Length ? InputSendResult.Sent : InputSendResult.Failed;
+        if(sent==(uint)inputs.Length) return (InputSendResult.Sent,error);
+        return (InputSendResult.Failed,$"SendInput принял {sent} из {inputs.Length} событий");
     }
 }
