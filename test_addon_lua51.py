@@ -72,13 +72,17 @@ lua.execute("frames[#frames].OnEvent(frames[#frames], 'ADDON_LOADED','Apix')")
 # Explosive targeting must discover visible nameplates beyond the old 1..20 limit.
 lua.execute(r'''
 explosiveTestPlate=mkframe()
+explosiveUnitFrame=mkframe(); explosiveHealthBar=mkframe()
+explosiveUnitFrame.healthBar=explosiveHealthBar
+explosiveTestPlate.UnitFrame=explosiveUnitFrame
 C_NamePlate={GetNamePlates=function() return {} end,
   GetNamePlateForUnit=function(unit) if unit=='nameplate21' then return explosiveTestPlate end end}
 function UnitExists(unit) return unit=='nameplate21' end
 function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
 ''')
-marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveTestPlate and frames[#frames].shown end")(A)
-assert marker_found, 'explosive marker should attach to the matching visible nameplate beyond token 20'
+marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveHealthBar and frames[#frames].shown end")(A)
+assert marker_found, 'explosive marker should attach to the clickable health bar of the matching visible nameplate beyond token 20'
+assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
 # Restore player identity after the nameplate-specific UnitName mock.
 lua.execute("function UnitName() return 'Test',nil end")
 assert A.ResolveSpellAlias(115356) == 17364
