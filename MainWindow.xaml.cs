@@ -47,7 +47,7 @@ public partial class MainWindow : Window
     private int _explosiveLastX=-1, _explosiveLastY=-1;
     private long _lastExplosiveScan=long.MinValue/2, _lastExplosiveClick=long.MinValue/2;
     private string? _gameFolderError, _addonError;
-    private const int ExplosiveScanIntervalMs=200, ExplosiveClickCooldownMs=600, ExplosiveRetargetDistance=24;
+    private const int ExplosiveScanIntervalMs=100, ExplosiveClickCooldownMs=350;
     private bool _startInProgress, _installInProgress;
     private readonly List<GameWindow> _restartRequiredWindows=[];
     private readonly string _gameInstallPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Apix","game-folder.txt");
@@ -693,14 +693,16 @@ public partial class MainWindow : Window
         var hit=ExplosiveTargeting.Find(frame,reserved);
         if(hit is null) { _explosiveMarkerSeen=false; _explosiveLastX=-1; _explosiveLastY=-1; return; }
         var target=hit.Value;
-        bool appeared=!_explosiveMarkerSeen;
-        bool moved=_explosiveLastX>=0 && (Math.Abs(target.CenterX-_explosiveLastX)>ExplosiveRetargetDistance || Math.Abs(target.CenterY-_explosiveLastY)>ExplosiveRetargetDistance);
-        if(!(appeared||moved) || now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
+
+        // Do not assume SendInput means WoW selected the unit. The addon hides
+        // the marker only after UnitIsUnit('target', unit) confirms selection.
+        // Until then, retry the same confidently detected marker after cooldown.
+        if(now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
         var click=Native.ClickClient(_window,target.CenterX,target.CenterY,out string clickError);
         if(click==InputSendResult.Sent) {
             _explosiveMarkerSeen=true; _explosiveLastX=target.CenterX; _explosiveLastY=target.CenterY;
             _lastExplosiveClick=now;
-            Log($"Взрывоопасный: цель «{ExplosiveTargeting.ObjectName}» выбрана кликом по неймплейту ({target.CenterX},{target.CenterY}); продолжаю обычную работу.");
+            Log($"Взрывоопасный: клик отправлен по маркеру неймплейта ({target.CenterX},{target.CenterY}); ожидаю подтверждение выбора цели.");
         } else if(click==InputSendResult.FocusLost) {
             if(!PauseIfUnavailable()) EnterFocusPause();
         } else {
