@@ -319,6 +319,12 @@ for _,f in ipairs(frames) do if f.parent==nameplate1 then testMarker=f end end
 assert(testMarker,'marker attaches to the target nameplate')
 assert(testMarker.shown,'marker visible while the target nameplate exists')
 """)
+# A successful desktop click is retried only until WoW confirms this unit is target.
+lua.execute("selectedExplosive=false; function UnitIsUnit(a,b) return a=='target' and b=='nameplate1' and selectedExplosive end")
+A.UpdateExplosiveMarker()
+lua.execute("assert(testMarker.shown,'marker remains visible until target selection is confirmed'); selectedExplosive=true")
+A.UpdateExplosiveMarker()
+lua.execute("assert(not testMarker.shown,'marker hides immediately after WoW confirms target selection'); selectedExplosive=false")
 lua.execute("function UnitExists(u) return false end")
 A.UpdateExplosiveMarker()
 lua.execute("assert(not testMarker.shown,'marker hides when the target nameplate is gone')")
