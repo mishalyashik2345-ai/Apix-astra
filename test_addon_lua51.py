@@ -79,6 +79,8 @@ function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка
 ''')
 marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveTestPlate and frames[#frames].shown end")(A)
 assert marker_found, 'explosive marker should attach to the matching visible nameplate beyond token 20'
+# Restore player identity after the nameplate-specific UnitName mock.
+lua.execute("function UnitName() return 'Test',nil end")
 assert A.ResolveSpellAlias(115356) == 17364
 n,err,count,macros,warnings=A.ScanButtons(); assert (n,count,macros,warnings)==(2,2,2,1)
 def export():
