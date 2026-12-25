@@ -82,7 +82,7 @@
      <TextBlock x:Name="PageSubtitle" Text="Управление профилем и автоматическим вводом" FontSize="11" Foreground="#7E9EAF" Margin="0,4,0,0"/>
     </StackPanel>
     <Border Grid.Column="1" Background="#0B2130" BorderBrush="#2C5870" BorderThickness="1" CornerRadius="7" Padding="11,6" VerticalAlignment="Center">
-     <StackPanel Orientation="Horizontal"><Rectangle Width="6" Height="6" Fill="#C9A25A" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/><TextBlock Text="&#160;APIX 0.12.0&#160;&#160;/&#160;&#160;LEGION" Foreground="#93C6D6" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Rectangle Width="6" Height="6" Fill="#C9A25A" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/><TextBlock Text="&#160;APIX 0.12.1&#160;&#160;/&#160;&#160;LEGION" Foreground="#93C6D6" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
     </Border>
    </Grid>
    <Border Grid.Row="1" Height="1" Background="{StaticResource HeaderDivider}" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="26,0,26,0"/>
@@ -146,7 +146,7 @@
      </StackPanel></Border></StackPanel>
      <StackPanel Grid.Column="1" Margin="9,0,0,0">
       <Border Style="{StaticResource Panel}"><StackPanel><TextBlock Text="Текущий профиль" Style="{StaticResource SectionTitle}"/><TextBlock Text="{Binding Text,ElementName=ProfileLabel}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBlock Text="Выбранный вручную профиль закрепляется до включения автовыбора. При совпадении identity сами проверьте персонажа в WoW." Style="{StaticResource Muted}" Margin="0,8,0,0"/></StackPanel></Border>
-      <Border Style="{StaticResource Panel}" Margin="0,13,0,0"><StackPanel><TextBlock Text="Аддон Apix 0.6.7" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="InstallStatusLabel" Text="Для WoW 7.3.5 · версия игры не проверяется · нужен перезапуск" Style="{StaticResource Muted}" Margin="0,7,0,0"/><Button Content="Установить аддон" Click="InstallAddon_Click" Style="{StaticResource AccentButton}" Margin="0,14,0,8"/><Button Content="Выбрать папку…" Click="ChooseAddonFolder_Click"/><TextBlock Text="Hekili устанавливается отдельно. Настройки в WTF сохраняются." Style="{StaticResource Muted}" Margin="0,10,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource Panel}" Margin="0,13,0,0"><StackPanel><TextBlock Text="Аддон Apix 0.6.8" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="InstallStatusLabel" Text="Для WoW 7.3.5 · версия игры не проверяется · нужен перезапуск" Style="{StaticResource Muted}" Margin="0,7,0,0"/><Button Content="Установить аддон" Click="InstallAddon_Click" Style="{StaticResource AccentButton}" Margin="0,14,0,8"/><Button Content="Выбрать папку…" Click="ChooseAddonFolder_Click"/><TextBlock Text="Hekili устанавливается отдельно. Настройки в WTF сохраняются." Style="{StaticResource Muted}" Margin="0,10,0,0"/></StackPanel></Border>
      </StackPanel>
     </Grid></ScrollViewer>
     <!-- Hotkey -->
