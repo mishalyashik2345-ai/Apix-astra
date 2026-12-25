@@ -79,7 +79,7 @@ public partial class MainWindow : Window
         } else Log("Сохранённых профилей не найдено: "+_library.DirectoryPath+". Если это первая установка, импортируйте экспорт аддона.");
         SourceInitialized+=OnSourceInitialized;
         Closing+=(_,_)=> { if(!_armed && _profile?.Identity is not null) try { SaveCurrentToLibrary(); } catch(Exception ex) { MessageBox.Show("Не удалось автоматически сохранить профиль: "+ex.Message); } };
-        Closed+=(_,_)=> { _timer.Stop(); _discoveryTimer.Stop(); if(_hotkeyRegistered) Native.UnregisterHotKey(_handle,HotkeyId); if(_toggleHotkeyId!=0) Native.UnregisterHotKey(_handle,_toggleHotkeyId); if(_source is not null) _source.RemoveHook(Hook); };
+        Closed+=(_,_)=> { ResetExplosiveState(); _timer.Stop(); _discoveryTimer.Stop(); if(_hotkeyRegistered) Native.UnregisterHotKey(_handle,HotkeyId); if(_toggleHotkeyId!=0) Native.UnregisterHotKey(_handle,_toggleHotkeyId); if(_source is not null) _source.RemoveHook(Hook); };
         Log("Приложение запускается остановленным. После импорта строки включены; ввод начинается только после явного вооружения.");
     }
     private void OnSourceInitialized(object? sender,EventArgs e)
