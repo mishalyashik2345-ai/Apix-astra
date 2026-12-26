@@ -345,11 +345,9 @@ function UnitName(u) if u=='nameplate1' then return 'Взрывчатка скв
 nameplate1=mkframe()
 """)
 A.UpdateExplosiveMarker()
-lua.execute("""
-testMarker=A.targetMarkerFrame
-assert(testMarker and testMarker.parent==UIParent,'marker remains on UIParent, not the protected nameplate')
-assert(testMarker.shown,'marker visible while the target nameplate exists')
-""")
+marker_ok=lua.eval("function(A) local f=A.targetMarkerFrame; return f and f.parent==UIParent and f.shown end")(A)
+assert marker_ok, 'marker remains on UIParent, not the protected nameplate, and stays visible'
+lua.globals().testMarker=A.targetMarkerFrame
 # A successful desktop click is retried only until WoW confirms this unit is target.
 lua.execute("selectedExplosive=false; function UnitIsUnit(a,b) return a=='target' and b=='nameplate1' and selectedExplosive end")
 A.UpdateExplosiveMarker()
