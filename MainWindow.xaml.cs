@@ -44,11 +44,12 @@ public partial class MainWindow : Window
     private GameWindow? _window;
     private bool _armed, _focusPaused, _hotkeyRegistered, _dryRun, _autoLocate, _needsCalibration, _calibrating;
     private bool _explosiveMode, _explosiveConflictLogged, _explosiveClickPending;
+    private string _explosiveNpcName=ExplosiveTargeting.ObjectName;
     private string? _explosiveDetectionState;
     private CancellationTokenSource? _explosiveClickCts;
     private long _lastExplosiveScan=long.MinValue/2, _lastExplosiveClick=long.MinValue/2;
     private string? _gameFolderError, _addonError;
-    private const int ExplosiveScanIntervalMs=100, ExplosiveClickCooldownMs=350;
+    private const int ExplosiveScanIntervalMs=50, ExplosiveClickCooldownMs=150;
     private bool _startInProgress, _installInProgress;
     private readonly List<GameWindow> _restartRequiredWindows=[];
     private readonly string _gameInstallPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Apix","game-folder.txt");
@@ -56,7 +57,7 @@ public partial class MainWindow : Window
     private HotkeySpec? _toggleHotkey;
     private int _toggleHotkeyId;
     private readonly string _settingsPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Apix","settings.json");
-    private sealed record AppSettings(string? ToggleHotkey,bool ExplosiveMode=false);
+    private sealed record AppSettings(string? ToggleHotkey,bool ExplosiveMode=false,string ExplosiveNpcName="Взрывчатка скверны");
     private int _calibrationGeneration, _calibrationWidth, _calibrationHeight;
     private int _sx,_sy,_ix,_iy,_tolerance,_areaSize;
     private nint _handle;
@@ -105,16 +106,21 @@ public partial class MainWindow : Window
     }
     private void LoadToggleHotkey()
     {
-        if(!File.Exists(_settingsPath)) { HotkeyLabel.Text="Не назначен — выберите свободную клавишу и нажмите «Назначить»"; return; }
+        if(!File.Exists(_settingsPath)) {
+            _explosiveMode=false; _explosiveNpcName=ExplosiveTargeting.ObjectName; UpdateTargetControls();
+            HotkeyLabel.Text="Не назначен — выберите свободную клавишу и нажмите «Назначить»"; return;
+        }
         try {
             if(new FileInfo(_settingsPath).Length>4096) throw new InvalidOperationException("Файл настроек слишком велик.");
             var settings=JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_settingsPath));
-            _explosiveMode=settings?.ExplosiveMode??false; UpdateExplosiveButton();
+            _explosiveMode=settings?.ExplosiveMode??false;
+            _explosiveNpcName=TargetConfigWriter.NormalizeNpcName(settings?.ExplosiveNpcName??ExplosiveTargeting.ObjectName);
+            UpdateTargetControls();
             if(string.IsNullOrWhiteSpace(settings?.ToggleHotkey)) { HotkeyLabel.Text="Не назначен — выберите свободную клавишу и нажмите «Назначить»"; return; }
             if(!HotkeySpec.TryParse(settings!.ToggleHotkey,out var key) || key is null) throw new InvalidOperationException("Неверный хоткей в настройках.");
             ToggleHotkeyBox.Text=key.Text;
             if(!RegisterToggleHotkey(key)) { HotkeyLabel.Text="Не зарегистрирован: клавиша занята"; Log("Хоткей "+key.Text+" не зарегистрирован: клавиша может быть занята. Выберите другую."); }
-        } catch(Exception ex) { HotkeyLabel.Text="Не назначен"; Log("Не удалось загрузить хоткей: "+ex.Message); }
+        } catch(Exception ex) { UpdateTargetControls(); HotkeyLabel.Text="Не назначен"; Log("Не удалось загрузить настройки: "+ex.Message); }
     }
     private bool RegisterToggleHotkey(HotkeySpec key)
     {
@@ -148,7 +154,7 @@ public partial class MainWindow : Window
         try { PersistAppSettings(CurrentAppSettings() with {ToggleHotkey=null}); Log("Хоткей пуска/паузы снят. Аварийный Ctrl+F12 продолжает работать."); }
         catch(Exception ex) { Log("Хоткей снят сейчас, но настройки не сохранены: "+ex.Message); }
     }
-    private AppSettings CurrentAppSettings() => new(_toggleHotkey?.Text,_explosiveMode);
+    private AppSettings CurrentAppSettings() => new(_toggleHotkey?.Text,_explosiveMode,_explosiveNpcName);
     private void PersistAppSettings(AppSettings settings)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
@@ -569,11 +575,11 @@ public partial class MainWindow : Window
     {
         if(sender is not Button button) return;
         string tag=button.Tag?.ToString() ?? "overview";
-        FrameworkElement[] pages=[OverviewPage,ProfilesPage,SettingsPage,ActionsPage,JournalPage];
-        var nav=new[]{NavOverview,NavProfiles,NavSettings,NavActions,NavJournal};
-        string[] tags=["overview","profiles","settings","actions","journal"];
-        string[] titles=["Обзор","Профили","Хоткей","Действия","Журнал"];
-        string[] descriptions=["Управление профилем и автоматическим вводом","Управление профилями и установка аддона","Глобальные клавиши управления приложением","Действия и клавиши текущего профиля","События, действия и ошибки за текущий сеанс"];
+        FrameworkElement[] pages=[OverviewPage,ProfilesPage,TargetSelectionPage,SettingsPage,ActionsPage,JournalPage];
+        var nav=new[]{NavOverview,NavProfiles,NavTargets,NavSettings,NavActions,NavJournal};
+        string[] tags=["overview","profiles","targets","settings","actions","journal"];
+        string[] titles=["Обзор","Профили","Выбор цели","Хоткей","Действия","Журнал"];
+        string[] descriptions=["Управление профилем и автоматическим вводом","Управление профилями и установка аддона","Настройка NPC, которых Desktop должен выбирать автоматически","Глобальные клавиши управления приложением","Действия и клавиши текущего профиля","События, действия и ошибки за текущий сеанс"];
         int selected=Array.IndexOf(tags,tag); if(selected<0) selected=0;
         for(int i=0;i<pages.Length;i++) {
             pages[i].Visibility=i==selected?Visibility.Visible:Visibility.Collapsed;
@@ -656,24 +662,52 @@ public partial class MainWindow : Window
         _lastExplosiveScan=long.MinValue/2; _lastExplosiveClick=long.MinValue/2;
         _explosiveConflictLogged=false;
     }
-    private void ExplosiveMode_Click(object sender,RoutedEventArgs e)
+    private void TargetEnabled_Changed(object sender,RoutedEventArgs e)
     {
-        _explosiveMode=!_explosiveMode;
-        UpdateExplosiveButton();
-        ResetExplosiveState();
-        try { PersistAppSettings(CurrentAppSettings()); }
-        catch(Exception ex) { Log("Режим переключён, но не сохранён после перезапуска: "+ex.Message); }
-        Log(_explosiveMode
-            ? "Режим «Взрывоопасный» включён: при видимой цели «Взрывчатка скверны» бот выбирает её кликом по неймплейту (Tab и макросы не используются) и продолжает обычную работу."
-            : "Режим «Взрывоопасный» выключен: обычное поведение бота.");
+        _explosiveMode=ExplosiveTargetEnabledBox.IsChecked==true;
+        TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
+        TargetEnabledStateLabel.Foreground=(System.Windows.Media.Brush)FindResource(_explosiveMode?"AccentBrush":"Muted");
     }
-    private void UpdateExplosiveButton()
+    private void UpdateTargetControls()
     {
-        ExplosiveModeButton.Content=_explosiveMode?"Взрывоопасный · ВКЛ":"Взрывоопасный · ВЫКЛ";
-        ExplosiveModeButton.Style=_explosiveMode?(Style)FindResource("AccentButton"):null!;
-        ExplosiveModeButton.ToolTip=_explosiveMode
-            ?"Режим «Взрывоопасный» включён: цель «Взрывчатка скверны» выбирается кликом по координатам её неймплейта."
-            :"Режим «Взрывоопасный» выключен: обычное поведение бота.";
+        ExplosiveTargetEnabledBox.IsChecked=_explosiveMode;
+        ExplosiveNpcNameBox.Text=_explosiveNpcName;
+        TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
+        TargetEnabledStateLabel.Foreground=new System.Windows.Media.SolidColorBrush(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_explosiveMode?"#55DDEB":"#8FAABE"));
+    }
+    private void SaveTargetConfig_Click(object sender,RoutedEventArgs e)
+    {
+        if(_armed || _startInProgress) {
+            TargetConfigStatusLabel.Text="Сначала останови Desktop Apix. Изменение конфигурации во время работы запрещено.";
+            return;
+        }
+        try {
+            string npcName=TargetConfigWriter.NormalizeNpcName(ExplosiveNpcNameBox.Text);
+            bool enabled=ExplosiveTargetEnabledBox.IsChecked==true;
+            string? root=TryNormalizeGameRoot(ReadSavedGameRoot());
+            if(root is null || !AddonInstaller.IsGameRoot(root)) {
+                root=ChooseGameRoot();
+                if(root is null) { TargetConfigStatusLabel.Text="Папка игры не выбрана. Настройки не записаны."; return; }
+                root=AddonInstaller.NormalizeGameRoot(root);
+                SaveGameRoot(root);
+            }
+            var check=AddonInstaller.CheckInstalled(root);
+            if(!check.Ok) {
+                TargetConfigStatusLabel.Text="Сначала установи актуальный аддон Apix на странице «Профили».";
+                Log(DescribeAddonProblem(root,check));
+                return;
+            }
+            string destination=AddonInstaller.WriteTargetConfig(root,enabled,npcName);
+            _explosiveMode=enabled; _explosiveNpcName=npcName;
+            PersistAppSettings(CurrentAppSettings());
+            ResetExplosiveState();
+            TargetConfigStatusLabel.Text="Записано в "+destination+". Теперь в игре выполни /reload.";
+            Log($"Настройки выбора цели записаны в TargetConfig.lua: {(enabled?"ВКЛ":"ВЫКЛ")}, NPC «{npcName}». В WoW требуется /reload.");
+        } catch(Exception ex) {
+            TargetConfigStatusLabel.Text="Не удалось сохранить: "+ex.Message;
+            Log("Ошибка записи TargetConfig.lua: "+ex.Message);
+        }
     }
     private async Task RunExplosiveStep(long now)
     {
