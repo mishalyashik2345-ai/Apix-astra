@@ -125,7 +125,7 @@ assert 'x:Name="NavTargets"' in raw and 'Tag="targets"' in raw
 assert 'x:Name="TargetSelectionPage"' in raw
 assert 'x:Name="ExplosiveTargetEnabledBox"' in raw and 'TargetSwitch' in raw
 assert 'Checked="TargetEnabled_Changed"' in raw and 'Unchecked="TargetEnabled_Changed"' in raw
-assert re.search(r'TargetEnabled_Changed\\s*\\(',code)
+assert re.search(r'TargetEnabled_Changed\s*\(',code)
 assert 'x:Name="ExplosiveNpcNameBox"' in raw and 'MaxLength="100"' in raw
 assert 'SaveTargetConfig_Click' in raw and 'AddonInstaller.WriteTargetConfig' in code
 assert 'TargetConfigWriter.NormalizeNpcName' in code
