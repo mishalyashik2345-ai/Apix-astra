@@ -82,8 +82,8 @@ C_NamePlate={GetNamePlates=function() return {} end,
 function UnitExists(unit) return unit=='nameplate21' end
 function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
 ''')
-marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveHealthBar and frames[#frames].shown end")(A)
-assert marker_found, 'explosive marker should attach to the clickable health bar of the matching visible nameplate beyond token 20'
+marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==UIParent and frames[#frames].shown end")(A)
+assert marker_found, 'target marker should be UIParent-anchored and visible for the matching health bar beyond token 20'
 assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
 assert A.diag.explosiveEnabled is True and A.diag.explosiveNpcName=='Взрывчатка скверны'
 # The switch must hide the marker, and partial name matches must never select another NPC.
@@ -346,9 +346,8 @@ nameplate1=mkframe()
 """)
 A.UpdateExplosiveMarker()
 lua.execute("""
-testMarker=nil
-for _,f in ipairs(frames) do if f.parent==nameplate1 then testMarker=f end end
-assert(testMarker,'marker attaches to the target nameplate')
+testMarker=frames[#frames]
+assert(testMarker and testMarker.parent==UIParent,'marker remains on UIParent, not the protected nameplate')
 assert(testMarker.shown,'marker visible while the target nameplate exists')
 """)
 # A successful desktop click is retried only until WoW confirms this unit is target.
