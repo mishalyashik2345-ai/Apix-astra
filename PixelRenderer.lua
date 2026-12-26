@@ -206,6 +206,7 @@ function A.UpdateExplosiveMarker()
             return
         end
         markerFrame=CreateFrame('Frame',nil,UIParent)
+        A.targetMarkerFrame=markerFrame -- read-only diagnostic handle; never exposed as a slash command
         markerFrame:SetFrameStrata('TOOLTIP'); markerFrame:SetFrameLevel(1010)
         markerFrame:EnableMouse(false)
         markerFrame:SetSize(18,18)
