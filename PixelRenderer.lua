@@ -153,6 +153,24 @@ function A.UpdateExplosiveMarker()
     local cfg=A.Explosive
     A.diag.explosiveEnabled=type(cfg)=='table' and cfg.enabled==true or false
     A.diag.explosiveNpcName=type(cfg)=='table' and cfg.npcName or ''
+    -- Never leave a target marker active while the player is typing in chat
+    -- or another edit box. If focus detection errors, fail closed.
+    if type(A.IsTextInputBlocked)=='function' then
+        local focusOk,blocked,reason=pcall(A.IsTextInputBlocked)
+        if not focusOk or blocked then
+            A.diag.explosiveUnit='input-blocked'
+            A.diag.explosiveAnchor='none'
+            A.diag.explosiveTargetState=not focusOk and 'input-focus-check-error' or ('input-focus-blocked:'..tostring(reason))
+            hideExplosiveMarker()
+            return
+        end
+    else
+        A.diag.explosiveUnit='input-check-unavailable'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='input-focus-check-unavailable'
+        hideExplosiveMarker()
+        return
+    end
     if type(cfg)~='table' or cfg.enabled~=true then
         A.diag.explosiveUnit='disabled'
         A.diag.explosiveAnchor='none'
