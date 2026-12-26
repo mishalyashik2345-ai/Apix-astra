@@ -333,6 +333,8 @@ lua.execute('ApixDB=savedDB'); A.InitConfig()
 # the marker attaches only to a matching nameplate and fails closed otherwise.
 assert A.Explosive.enabled is True and A.Explosive.npcName=='Взрывчатка скверны'
 assert A.Explosive.marker=='#80FF00'
+# Restore a healthy focus detector after the deliberate fail-closed API tests above.
+lua.execute("GetCurrentKeyBoardFocus=function() return keyboardFocus end; ChatEdit_GetActiveWindow=nil; ChatFrame1EditBox.HasFocus=function() return keyboardFocus==ChatFrame1EditBox end; keyboardFocus=nil")
 lua.execute("frameCountBefore=#frames")
 A.UpdateExplosiveMarker()
 lua.execute("assert(#frames==frameCountBefore,'no marker frame without a nameplate')")
