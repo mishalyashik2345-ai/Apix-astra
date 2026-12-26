@@ -299,7 +299,9 @@ Check(targetConfigLua.Contains("ApixTargetConfig") && targetConfigLua.Contains("
 string renderedTarget=TargetConfigWriter.Render(true,"  Взрывчатка скверны  ");
 Check(renderedTarget.Contains("enabled = true") && renderedTarget.Contains("npcName = \"Взрывчатка скверны\""),"target config trims and serializes NPC name");
 Check(TargetConfigWriter.Render(false,"NPC").Contains("enabled = false"),"target config serializes disabled state");
-Check(TargetConfigWriter.Render(true,"NPC \\"Test\\" \\\\ Path").Contains("npcName = \"NPC \\\\"Test\\\\" \\\\\\\\ Path\""),"target config escapes Lua quotes and slashes");
+string trickyNpc="NPC "+(char)34+"Test"+(char)34+" "+(char)92+" Path";
+string expectedLua="npcName = "+(char)34+"NPC "+(char)92+(char)34+"Test"+(char)92+(char)34+" "+(char)92+(char)92+" Path"+(char)34;
+Check(TargetConfigWriter.Render(true,trickyNpc).Contains(expectedLua),"target config escapes Lua quotes and slashes");
 try { TargetConfigWriter.NormalizeNpcName("  "); throw new Exception("expected empty NPC rejection"); } catch(ArgumentException) { passed++; }
 try { TargetConfigWriter.NormalizeNpcName("NPC"+(char)10+"Injected = true"); throw new Exception("expected control character rejection"); } catch(ArgumentException) { passed++; }
 string shellXaml=File.ReadAllText(Path.Combine(fixtureDir.FullName,"MainWindow.xaml"));
