@@ -7,12 +7,12 @@ namespace Apix.Core;
 public static class AddonInstaller
 {
     public static readonly IReadOnlyList<string> Files = Array.AsReadOnly(new[] {
-        "Utils.lua", "Config.lua", "ColorManager.lua", "Identity.lua", "HekiliReader.lua",
+        "Utils.lua", "TargetConfig.lua", "Config.lua", "ColorManager.lua", "Identity.lua", "HekiliReader.lua",
         "Bindings.lua", "Diagnostics.lua", "PixelRenderer.lua", "Commands.lua", "Core.lua", "Apix.toc"
     });
 
     /// <summary>The single expected addon version for this build; Apix.toc must match (tests assert it).</summary>
-    public const string RequiredVersion="0.6.7";
+    public const string RequiredVersion="0.7.0";
 
     public sealed record AddonCheckResult(bool FolderValid,bool AddonPresent,string InstalledVersion,bool VersionMatches)
     {
@@ -112,6 +112,10 @@ public static class AddonInstaller
             }
             foreach(var name in Files) {
                 CheckNotLink(target); CheckNotLink(Path.Combine(target,name));
+                // TargetConfig.lua is user data written by Desktop. Preserve it
+                // across addon upgrades; a default is installed only once.
+                if(name.Equals("TargetConfig.lua",StringComparison.OrdinalIgnoreCase) && originals.Contains(name))
+                    continue;
                 beforeReplace?.Invoke(name);
                 File.Move(Path.Combine(work,"new-"+name),Path.Combine(target,name),true);
                 committed.Add(name);
@@ -135,6 +139,28 @@ public static class AddonInstaller
         }
         finally { if(!preserveBackup) try { Directory.Delete(work,true); } catch { /* A leftover staging folder is harmless. */ } }
         return target;
+    }
+
+    /// <summary>Atomically writes the Desktop-selected NPC rule into the installed addon.</summary>
+    public static string WriteTargetConfig(string gameRoot,bool enabled,string npcName)
+    {
+        string root=NormalizeGameRoot(gameRoot);
+        if(!IsGameRoot(root)) throw new InvalidOperationException("Папка WoW недействительна.");
+        var check=CheckInstalled(root);
+        if(!check.Ok) throw new InvalidOperationException($"Аддон Apix не установлен или его версия не совпадает (найдена {check.InstalledVersion}, требуется {RequiredVersion}).");
+        string ui=Path.Combine(root,"Interface"),addons=Path.Combine(ui,"AddOns"),target=Path.Combine(addons,"Apix");
+        string destination=Path.Combine(target,"TargetConfig.lua");
+        foreach(string path in new[]{ui,addons,target,destination}) CheckNotLink(path);
+        if(!File.Exists(destination)) throw new FileNotFoundException("TargetConfig.lua не найден. Переустановите аддон Apix.",destination);
+        string content=TargetConfigWriter.Render(enabled,npcName);
+        string temporary=Path.Combine(target,".TargetConfig-"+Guid.NewGuid().ToString("N")+".tmp");
+        try {
+            File.WriteAllText(temporary,content,new System.Text.UTF8Encoding(false));
+            CheckNotLink(target); CheckNotLink(destination);
+            File.Move(temporary,destination,true);
+        }
+        finally { if(File.Exists(temporary)) File.Delete(temporary); }
+        return destination;
     }
 
     private static void CheckNotLink(string path)

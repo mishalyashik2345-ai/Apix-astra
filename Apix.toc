@@ -1,10 +1,11 @@
 ## Interface: 70300
 ## Title: Apix
 ## Notes: Hekili recommendation pixel bridge (Legion)
-## Version: 0.6.7
+## Version: 0.7.0
 ## OptionalDeps: Hekili
 ## SavedVariables: ApixDB
 Utils.lua
+TargetConfig.lua
 Config.lua
 ColorManager.lua
 Identity.lua

@@ -16,7 +16,7 @@ end
 -- Deliberately plain Lua 5.1: no xpcall handler, debugstack or introspection
 -- of nonstandard APIs. Each optional getter is guarded independently.
 function A.BuildDiagnostics()
-    local lines={'APIX DIAGNOSTICS v0.6.7', 'Может содержать имя персонажа и мир.'}
+    local lines={'APIX DIAGNOSTICS v0.7.0', 'Может содержать имя персонажа и мир.'}
     local function add(label,fn)
         local ok,v1,v2,v3,v4=pcall(fn)
         if not ok then
@@ -46,6 +46,8 @@ function A.BuildDiagnostics()
     add('cvar_uiscale',function() return GetCVar('uiScale'),GetCVar('useUiScale') end)
     add('test_mode',function() return A.testMode end)
     add('input_guard',function() return A.inputGuardBlocked,A.inputGuardReason end)
+    add('explosive_marker',function() return A.diag.explosiveUnit,A.diag.explosiveAnchor,A.diag.explosiveTargetState end)
+    add('target_config',function() return A.diag.explosiveEnabled,A.diag.explosiveNpcName end)
     add('input_focus_apis',function() return type(_G.GetCurrentKeyBoardFocus),type(_G.ChatEdit_GetActiveWindow) end)
     add('update_count',function() return A.diag.updates end)
     add('last_update_time',function() return A.diag.lastUpdateTime end)
@@ -115,7 +117,7 @@ end
 
 -- Read-only panel diagnostics. Does not read macro bodies or modify bindings.
 function A.BuildBindingDiagnostics()
-    local out={'APIX PANEL DIAGNOSTICS v0.6.7',
+    local out={'APIX PANEL DIAGNOSTICS v0.7.0',
         'Read only. Includes addon names, binding names, keys, frame names and action IDs; no macro bodies.'}
     local function safe(fn,...)
         if type(fn)~='function' then return nil end
@@ -204,7 +206,7 @@ end
 
 -- Explicit opt-in: macro bodies can include private names and messages.
 function A.BuildMacroDiagnostics()
-    local out={'APIX MACRO DIAGNOSTICS v0.6.7',
+    local out={'APIX MACRO DIAGNOSTICS v0.7.0',
         'ВНИМАНИЕ: тексты макросов могут содержать личные данные и команды чата. Проверьте перед отправкой.'}
     local actions,macros=A.CollectActions()
     if not actions then out[#out+1]='Ошибка сканирования: '..tostring(macros); return table.concat(out,'\n') end

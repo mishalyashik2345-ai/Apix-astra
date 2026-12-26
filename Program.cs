@@ -236,7 +236,8 @@ try {
     File.Delete(Path.Combine(game,"Wow-64.exe"));
     Check(AddonInstaller.IsGameRoot(game),"renamed executable accepted with WoW folders");
     var bundle=AddonInstaller.Files.ToDictionary(n=>n,n=>System.Text.Encoding.UTF8.GetBytes("new "+n));
-    bundle["Apix.toc"]=System.Text.Encoding.UTF8.GetBytes("## Interface: 70300\n"+string.Join("\n",AddonInstaller.Files.Take(AddonInstaller.Files.Count-1))+"\n");
+    bundle["Apix.toc"]=System.Text.Encoding.UTF8.GetBytes("## Interface: 70300\n## Version: "+AddonInstaller.RequiredVersion+"\n"+string.Join("\n",AddonInstaller.Files.Take(AddonInstaller.Files.Count-1))+"\n");
+    bundle["TargetConfig.lua"]=System.Text.Encoding.UTF8.GetBytes("ApixTargetConfig = { version = 1, enabled = false, npcName = \"Взрывчатка скверны\" }\n");
     var addons=Path.Combine(game,"Interface","AddOns");
     var addonTarget=Path.Combine(addons,"Apix");
     Directory.CreateDirectory(addonTarget); Directory.CreateDirectory(Path.Combine(addons,"OtherAddon"));
@@ -245,18 +246,26 @@ try {
     File.WriteAllText(Path.Combine(addons,"OtherAddon","keep.txt"),"other addon");
     File.WriteAllText(Path.Combine(addonTarget,"custom.txt"),"custom");
     File.WriteAllText(Path.Combine(addonTarget,"Config.lua"),"old config");
+    File.WriteAllText(Path.Combine(addonTarget,"TargetConfig.lua"),"user target config");
     var bad=bundle.Where(x=>x.Key!="Core.lua").ToDictionary(x=>x.Key,x=>x.Value);
     try { AddonInstaller.Install(game,bad); throw new Exception("expected incomplete payload error"); } catch(InvalidOperationException) {passed++;}
     Check(File.ReadAllText(Path.Combine(addonTarget,"Config.lua"))=="old config","no changes with incomplete bundle");
     string destination=AddonInstaller.Install(game,bundle);
-    Check(destination==addonTarget && AddonInstaller.Files.All(n=>File.ReadAllBytes(Path.Combine(addonTarget,n)).SequenceEqual(bundle[n])),"install all files");
+    Check(destination==addonTarget && AddonInstaller.Files.Where(n=>n!="TargetConfig.lua").All(n=>File.ReadAllBytes(Path.Combine(addonTarget,n)).SequenceEqual(bundle[n])),"install addon files");
+    Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))=="user target config","installer preserves user target config");
+    string writtenTarget=AddonInstaller.WriteTargetConfig(game,true,"NPC Test");
+    string targetLua=File.ReadAllText(writtenTarget);
+    Check(targetLua.Contains("enabled = true") && targetLua.Contains("npcName = \"NPC Test\""),"target config writes enabled state and exact NPC name");
+    string savedTargetConfig=targetLua;
     Check(AddonInstaller.Install(Path.Combine(game,"Interface","AddOns"),bundle)==addonTarget,"install when AddOns directory selected");
+    Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))==savedTargetConfig,"addon upgrade preserves desktop target settings");
     Check(File.ReadAllText(Path.Combine(game,"WTF","saved.txt"))=="saved settings" && File.ReadAllText(Path.Combine(addons,"OtherAddon","keep.txt"))=="other addon" && File.ReadAllText(Path.Combine(addonTarget,"custom.txt"))=="custom","preserve settings other addons and extra files");
     var changed=bundle.ToDictionary(x=>x.Key,x=>x.Value.ToArray());
     changed["Utils.lua"]=System.Text.Encoding.UTF8.GetBytes("update utils");
     changed["Config.lua"]=System.Text.Encoding.UTF8.GetBytes("update config");
     try { AddonInstaller.Install(game,changed,n=>{ if(n=="Identity.lua") throw new IOException("injected failure"); }); throw new Exception("expected failure"); } catch(IOException ex) {Check(ex.Message.Contains("восстановлены"),"rollback reported");}
-    Check(AddonInstaller.Files.All(n=>File.ReadAllBytes(Path.Combine(addonTarget,n)).SequenceEqual(bundle[n])),"rollback all changed files");
+    Check(AddonInstaller.Files.Where(n=>n!="TargetConfig.lua").All(n=>File.ReadAllBytes(Path.Combine(addonTarget,n)).SequenceEqual(bundle[n])),"rollback all changed addon files");
+    Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))==savedTargetConfig,"rollback leaves target settings untouched");
     Check(!Directory.GetDirectories(addons,".apix-install-*").Any(),"staging removed after rollback");
     var corrupt=bundle.ToDictionary(x=>x.Key,x=>x.Value.ToArray());
     corrupt["Apix.toc"]=System.Text.Encoding.UTF8.GetBytes("## Interface: 70300\n../evil.lua\n");
@@ -281,12 +290,25 @@ var two=Picture(160,120,(20,60,8,ExplosiveTargeting.Marker),(100,30,18,Explosive
 Check(ExplosiveTargeting.Find(two,[],10) is {CenterX:109,CenterY:39},"largest confident marker wins");
 Check(ExplosiveTargeting.Find(Picture(160,120,(60,40,14,ExplosiveTargeting.Marker)),[new Rgb(132,251,4)],10) is null,"palette clash fails closed");
 string configLua=File.ReadAllText(Path.Combine(fixtureDir.FullName,"Config.lua"));
-Check(configLua.Contains("affix='Взрывоопасный'"),"Config.lua affix mirrors ExplosiveTargeting");
-Check(configLua.Contains("object='Взрывчатка скверны'"),"Config.lua object mirrors ExplosiveTargeting");
+Check(configLua.Contains("ApixTargetConfig"),"Config.lua reads generated target config");
+Check(configLua.Contains("enabled=targetConfig.enabled==true"),"Config.lua applies target enable state");
+Check(configLua.Contains("npcName=type(targetConfig.npcName)=='string'"),"Config.lua applies exact NPC name");
 Check(configLua.Contains("marker='#80FF00'"),"Config.lua marker mirrors ExplosiveTargeting");
+string targetConfigLua=File.ReadAllText(Path.Combine(fixtureDir.FullName,"TargetConfig.lua"));
+Check(targetConfigLua.Contains("ApixTargetConfig") && targetConfigLua.Contains("enabled = false"),"default target config is disabled safely");
+string renderedTarget=TargetConfigWriter.Render(true,"  Взрывчатка скверны  ");
+Check(renderedTarget.Contains("enabled = true") && renderedTarget.Contains("npcName = \"Взрывчатка скверны\""),"target config trims and serializes NPC name");
+Check(TargetConfigWriter.Render(false,"NPC").Contains("enabled = false"),"target config serializes disabled state");
+string trickyNpc="NPC "+(char)34+"Test"+(char)34+" "+(char)92+" Path";
+string expectedLua="npcName = "+(char)34+"NPC "+(char)92+(char)34+"Test"+(char)92+(char)34+" "+(char)92+(char)92+" Path"+(char)34;
+Check(TargetConfigWriter.Render(true,trickyNpc).Contains(expectedLua),"target config escapes Lua quotes and slashes");
+try { TargetConfigWriter.NormalizeNpcName("  "); throw new Exception("expected empty NPC rejection"); } catch(ArgumentException) { passed++; }
+try { TargetConfigWriter.NormalizeNpcName("NPC"+(char)10+"Injected = true"); throw new Exception("expected control character rejection"); } catch(ArgumentException) { passed++; }
 string shellXaml=File.ReadAllText(Path.Combine(fixtureDir.FullName,"MainWindow.xaml"));
 Check(shellXaml.Contains("Аддон Apix "+AddonInstaller.RequiredVersion),"shell addon badge follows RequiredVersion");
-Check(shellXaml.Contains("Взрывоопасный · ВЫКЛ") && shellXaml.Contains("ExplosiveMode_Click"),"explosive toggle lives in the main menu");
+Check(shellXaml.Contains("x:Name=\"NavTargets\"") && shellXaml.Contains("x:Name=\"TargetSelectionPage\""),"dedicated target selection navigation page exists");
+Check(shellXaml.Contains("x:Name=\"ExplosiveTargetEnabledBox\"") && shellXaml.Contains("x:Name=\"ExplosiveNpcNameBox\""),"target page exposes enable switch and NPC name input");
+Check(shellXaml.Contains("SaveTargetConfig_Click"),"target page saves config to addon");
 Check(AddonInstaller.ReadTocVersion(File.ReadAllText(Path.Combine(fixtureDir.FullName,"Apix.toc")))==AddonInstaller.RequiredVersion,"Apix.toc version equals RequiredVersion");
 // Launch gate reads folder/addon state without touching anything.
 var versionDir=Path.Combine(Path.GetTempPath(),"apix-version-tests-"+Guid.NewGuid().ToString("N"));

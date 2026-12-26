@@ -31,7 +31,7 @@ function mkframe() local f={shown=true,alpha=1}
  function f:CreateTexture() return {SetAllPoints=function() end,SetColorTexture=function(self,r,g,b,a) self.r=r;self.g=g;self.b=b;self.a=a end} end
  return f end
 UIParent=mkframe(); frames={}
-function CreateFrame(k,n,p,t) local f=mkframe(); frames[#frames+1]=f; if n then _G[n]=f end; return f end
+function CreateFrame(k,n,p,t) local f=mkframe(); f.parent=p; frames[#frames+1]=f; if n then _G[n]=f end; return f end
 slots={}; bindings={}; macro={}
 function GetActionInfo(i) local v=slots[i]; if v then return v[1],v[2] end end
 function GetBindingKey(cmd) local v=bindings[cmd]; if v then return v[1],v[2] end end
@@ -66,9 +66,49 @@ slots[6]={'spell',188443}; bindings.ACTIONBUTTON6={'H'}; ActionButton6.shown=fal
 ''')
 A = lua.table()
 load = lua.eval('function(code, name, A) return assert(loadstring(code))(name,A) end')
-for name in ['Utils.lua','Config.lua','ColorManager.lua','Identity.lua','HekiliReader.lua','Bindings.lua','Diagnostics.lua','PixelRenderer.lua','Commands.lua','Core.lua']:
+for name in ['Utils.lua','TargetConfig.lua','Config.lua','ColorManager.lua','Identity.lua','HekiliReader.lua','Bindings.lua','Diagnostics.lua','PixelRenderer.lua','Commands.lua','Core.lua']:
+    if name=='Config.lua':
+        lua.execute("ApixTargetConfig.enabled=true; ApixTargetConfig.npcName='Взрывчатка скверны'")
     load((root/name).read_text(), 'Apix', A)
 lua.execute("frames[#frames].OnEvent(frames[#frames], 'ADDON_LOADED','Apix')")
+# Explosive targeting must discover visible nameplates beyond the old 1..20 limit.
+lua.execute(r'''
+explosiveTestPlate=mkframe()
+explosiveUnitFrame=mkframe(); explosiveHealthBar=mkframe()
+explosiveUnitFrame.healthBar=explosiveHealthBar
+explosiveTestPlate.UnitFrame=explosiveUnitFrame
+C_NamePlate={GetNamePlates=function() return {} end,
+  GetNamePlateForUnit=function(unit) if unit=='nameplate21' then return explosiveTestPlate end end}
+function UnitExists(unit) return unit=='nameplate21' end
+function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
+''')
+marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return A.targetMarkerFrame.parent==UIParent and A.targetMarkerFrame.shown end")(A)
+assert marker_found, 'target marker should be UIParent-anchored and visible for the matching health bar beyond token 20'
+assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
+assert A.diag.explosiveEnabled is True and A.diag.explosiveNpcName=='Взрывчатка скверны'
+# The switch must hide the marker, and partial name matches must never select another NPC.
+A.Explosive.enabled=False
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'disabled target rule must hide marker'
+A.Explosive.enabled=True
+lua.execute("function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны (усиленная)' end return 'Other' end")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'partial NPC name must not match'
+assert A.diag.explosiveTargetState=='no-visible-unmatched-nameplate'
+# Exact NPC name matches again after config is restored.
+lua.execute("function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is True, 'exact NPC name must restore marker'
+# Marker is also suppressed while any edit box/chat input has focus.
+lua.execute("keyboardFocus=ChatFrame1EditBox")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'chat focus must suppress target clicks'
+assert A.diag.explosiveTargetState.startswith('input-focus-blocked')
+lua.execute("keyboardFocus=nil")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is True, 'marker returns after chat focus clears'
+# Restore player identity after the nameplate-specific UnitName mock.
+lua.execute("function UnitName() return 'Test',nil end")
 assert A.ResolveSpellAlias(115356) == 17364
 n,err,count,macros,warnings=A.ScanButtons(); assert (n,count,macros,warnings)==(2,2,2,1)
 def export():
@@ -289,10 +329,12 @@ A.db.display='1'; A.InitConfig(); assert A.db.display=='1'
 lua.execute("ApixDB={display='5'}")
 A.InitConfig(); assert A.db.display=='5'
 lua.execute('ApixDB=savedDB'); A.InitConfig()
-# «Взрывоопасный»: Config.lua is the single source; the marker attaches only to
-# the target nameplate and disappears with it (fail closed, no errors without one).
-assert A.Explosive.affix=='Взрывоопасный' and A.Explosive.object=='Взрывчатка скверны'
+# «Выбор цели»: TargetConfig.lua supplies the exact NPC name and enable switch;
+# the marker attaches only to a matching nameplate and fails closed otherwise.
+assert A.Explosive.enabled is True and A.Explosive.npcName=='Взрывчатка скверны'
 assert A.Explosive.marker=='#80FF00'
+# Restore a healthy focus detector after the deliberate fail-closed API tests above.
+lua.execute("GetCurrentKeyBoardFocus=function() return keyboardFocus end; ChatEdit_GetActiveWindow=nil; ChatFrame1EditBox.HasFocus=function() return keyboardFocus==ChatFrame1EditBox end; keyboardFocus=nil")
 lua.execute("frameCountBefore=#frames")
 A.UpdateExplosiveMarker()
 lua.execute("assert(#frames==frameCountBefore,'no marker frame without a nameplate')")
@@ -303,12 +345,15 @@ function UnitName(u) if u=='nameplate1' then return 'Взрывчатка скв
 nameplate1=mkframe()
 """)
 A.UpdateExplosiveMarker()
-lua.execute("""
-testMarker=nil
-for _,f in ipairs(frames) do if f.parent==nameplate1 then testMarker=f end end
-assert(testMarker,'marker attaches to the target nameplate')
-assert(testMarker.shown,'marker visible while the target nameplate exists')
-""")
+marker_ok=lua.eval("function(A) local f=A.targetMarkerFrame; return f and f.parent==UIParent and f.shown end")(A)
+assert marker_ok, 'marker remains on UIParent, not the protected nameplate, and stays visible'
+lua.globals().testMarker=A.targetMarkerFrame
+# A successful desktop click is retried only until WoW confirms this unit is target.
+lua.execute("selectedExplosive=false; function UnitIsUnit(a,b) return a=='target' and b=='nameplate1' and selectedExplosive end")
+A.UpdateExplosiveMarker()
+lua.execute("assert(testMarker.shown,'marker remains visible until target selection is confirmed'); selectedExplosive=true")
+A.UpdateExplosiveMarker()
+lua.execute("assert(not testMarker.shown,'marker hides immediately after WoW confirms target selection'); selectedExplosive=false")
 lua.execute("function UnitExists(u) return false end")
 A.UpdateExplosiveMarker()
 lua.execute("assert(not testMarker.shown,'marker hides when the target nameplate is gone')")
