@@ -82,7 +82,7 @@ C_NamePlate={GetNamePlates=function() return {} end,
 function UnitExists(unit) return unit=='nameplate21' end
 function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
 ''')
-marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==UIParent and frames[#frames].shown end")(A)
+marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return A.targetMarkerFrame.parent==UIParent and A.targetMarkerFrame.shown end")(A)
 assert marker_found, 'target marker should be UIParent-anchored and visible for the matching health bar beyond token 20'
 assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
 assert A.diag.explosiveEnabled is True and A.diag.explosiveNpcName=='Взрывчатка скверны'
@@ -346,7 +346,7 @@ nameplate1=mkframe()
 """)
 A.UpdateExplosiveMarker()
 lua.execute("""
-testMarker=frames[#frames]
+testMarker=A.targetMarkerFrame
 assert(testMarker and testMarker.parent==UIParent,'marker remains on UIParent, not the protected nameplate')
 assert(testMarker.shown,'marker visible while the target nameplate exists')
 """)
