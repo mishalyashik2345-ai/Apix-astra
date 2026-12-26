@@ -578,6 +578,11 @@ public partial class MainWindow : Window
         WindowMaximizeButton.Content=WindowState==WindowState.Maximized?"❐":"□";
     }
     private void WindowClose_Click(object sender,RoutedEventArgs e) => Close();
+    private void TitleBar_MouseLeftButtonDown(object sender,System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if(e.ClickCount==2) { WindowMaximize_Click(sender,e); return; }
+        if(e.LeftButton==System.Windows.Input.MouseButtonState.Pressed && WindowState!=WindowState.Maximized) DragMove();
+    }
 
     private void Navigation_Click(object sender,RoutedEventArgs e)
     {
