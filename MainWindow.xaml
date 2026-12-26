@@ -1,6 +1,6 @@
 <Window x:Class="Apix.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="http://schemas.microsoft.com/winfx/2006/xaml/presentation/shell"
-        Title="Apix — управление" WindowStyle="None" ResizeMode="CanResize" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen"
-        shell:WindowChrome.WindowChrome="{shell:WindowChrome CaptionHeight=34 ResizeBorderThickness=6 GlassFrameThickness=0 CornerRadius=0}">
+        Title="APiX Desktop" WindowStyle="None" ResizeMode="CanResize" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen"
+        shell:WindowChrome.WindowChrome="{shell:WindowChrome CaptionHeight=0 ResizeBorderThickness=6 GlassFrameThickness=0 CornerRadius=0}">
  <Window.Resources>
   <LinearGradientBrush x:Key="PanelBrush" StartPoint="0,0" EndPoint="0.4,1"><GradientStop Color="#101F2E" Offset="0"/><GradientStop Color="#0B1622" Offset="0.55"/><GradientStop Color="#09131D" Offset="1"/></LinearGradientBrush>
   <SolidColorBrush x:Key="BorderBrushDark" Color="#1D3547"/>
@@ -80,7 +80,7 @@
   <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="226"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
   <!-- Custom dark title bar -->
-  <Grid Grid.Row="0" Grid.ColumnSpan="2" Background="#08111C">
+  <Grid Grid.Row="0" Grid.ColumnSpan="2" Background="#08111C" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,0,0">
     <Image Source="pack://application:,,,/Apix.App;component/apix.png" Width="17" Height="17" Margin="0,0,8,0"/>
