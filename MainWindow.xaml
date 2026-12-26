@@ -1,5 +1,6 @@
-<Window x:Class="Apix.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Apix — управление" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen">
+<Window x:Class="Apix.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="http://schemas.microsoft.com/winfx/2006/xaml/presentation/shell"
+        Title="Apix — управление" WindowStyle="None" ResizeMode="CanResize" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen"
+        shell:WindowChrome.WindowChrome="{shell:WindowChrome CaptionHeight=34 ResizeBorderThickness=6 GlassFrameThickness=0 CornerRadius=0}">
  <Window.Resources>
   <LinearGradientBrush x:Key="PanelBrush" StartPoint="0,0" EndPoint="0.4,1"><GradientStop Color="#101F2E" Offset="0"/><GradientStop Color="#0B1622" Offset="0.55"/><GradientStop Color="#09131D" Offset="1"/></LinearGradientBrush>
   <SolidColorBrush x:Key="BorderBrushDark" Color="#1D3547"/>
@@ -76,9 +77,24 @@
   <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="#7896A8"/><Setter Property="FontSize" Value="11"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
  </Window.Resources>
  <Grid Background="{StaticResource WindowBackground}">
+  <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="226"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <!-- Custom dark title bar -->
+  <Grid Grid.Row="0" Grid.ColumnSpan="2" Background="#08111C">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="13,0,0,0">
+    <Image Source="pack://application:,,,/Apix.App;component/apix.png" Width="17" Height="17" Margin="0,0,8,0"/>
+    <TextBlock Text="APiX" FontSize="11" FontWeight="SemiBold" Foreground="#A9C6D6" VerticalAlignment="Center"/>
+    <TextBlock Text="  /  DESKTOP" FontSize="9" Foreground="#58788D" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal">
+    <Button Content="—" Width="42" Height="34" Padding="0" Background="Transparent" BorderThickness="0" Foreground="#8FAABE" Click="WindowMinimize_Click"/>
+    <Button x:Name="WindowMaximizeButton" Content="□" Width="42" Height="34" Padding="0" Background="Transparent" BorderThickness="0" Foreground="#8FAABE" Click="WindowMaximize_Click"/>
+    <Button Content="×" Width="46" Height="34" Padding="0" Background="Transparent" BorderThickness="0" Foreground="#A9C6D6" Click="WindowClose_Click"/>
+   </StackPanel>
+  </Grid>
   <!-- Sidebar -->
-  <Border Background="{StaticResource SidebarBrush}" BorderBrush="#16293A" BorderThickness="0,0,1,0">
+  <Border Grid.Row="1" Background="{StaticResource SidebarBrush}" BorderBrush="#16293A" BorderThickness="0,0,1,0">
    <DockPanel Margin="12,16,12,14" LastChildFill="False">
     <StackPanel DockPanel.Dock="Top">
      <Border CornerRadius="12" Background="#0F1E2C" BorderBrush="#22405A" BorderThickness="1" Padding="11,10" Margin="0,0,0,22">
@@ -105,7 +121,7 @@
    </DockPanel>
   </Border>
   <!-- Main column -->
-  <Grid Grid.Column="1">
+  <Grid Grid.Row="1" Grid.Column="1">
    <Grid.RowDefinitions><RowDefinition Height="78"/><RowDefinition Height="*"/></Grid.RowDefinitions>
    <Grid Margin="26,14,26,0">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -227,7 +243,9 @@
      <TextBox x:Name="LogText" Grid.Row="1" IsReadOnly="True" IsReadOnlyCaretVisible="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontFamily="Consolas" FontSize="11" Foreground="#B3CDD9" VerticalContentAlignment="Top" ToolTip="Ctrl+A — выделить всё, Ctrl+C — копировать выделенное"/>
      <TextBlock x:Name="LogCopyStatus" Grid.Row="2" Foreground="#67DACF" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap"/>
 
-     <!-- Target selection -->
+ 
+    </Grid>
+    <!-- Target selection -->
      <ScrollViewer x:Name="TargetSelectionPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel>
        <Border Style="{StaticResource Panel}">
@@ -256,7 +274,6 @@
        </Border>
       </StackPanel>
      </ScrollViewer>
-    </Grid>
    </Grid>
   </Grid>
  </Grid>
