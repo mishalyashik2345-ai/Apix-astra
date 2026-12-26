@@ -120,7 +120,7 @@ public partial class MainWindow : Window
             if(!HotkeySpec.TryParse(settings!.ToggleHotkey,out var key) || key is null) throw new InvalidOperationException("Неверный хоткей в настройках.");
             ToggleHotkeyBox.Text=key.Text;
             if(!RegisterToggleHotkey(key)) { HotkeyLabel.Text="Не зарегистрирован: клавиша занята"; Log("Хоткей "+key.Text+" не зарегистрирован: клавиша может быть занята. Выберите другую."); }
-        } catch(Exception ex) { UpdateTargetControls(); HotkeyLabel.Text="Не назначен"; Log("Не удалось загрузить настройки: "+ex.Message); }
+        } catch(Exception ex) { _explosiveMode=false; _explosiveNpcName=ExplosiveTargeting.ObjectName; UpdateTargetControls(); HotkeyLabel.Text="Не назначен"; Log("Не удалось загрузить настройки: "+ex.Message); }
     }
     private bool RegisterToggleHotkey(HotkeySpec key)
     {
