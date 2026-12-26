@@ -329,9 +329,9 @@ A.db.display='1'; A.InitConfig(); assert A.db.display=='1'
 lua.execute("ApixDB={display='5'}")
 A.InitConfig(); assert A.db.display=='5'
 lua.execute('ApixDB=savedDB'); A.InitConfig()
-# «Взрывоопасный»: Config.lua is the single source; the marker attaches only to
-# the target nameplate and disappears with it (fail closed, no errors without one).
-assert A.Explosive.affix=='Взрывоопасный' and A.Explosive.object=='Взрывчатка скверны'
+# «Выбор цели»: TargetConfig.lua supplies the exact NPC name and enable switch;
+# the marker attaches only to a matching nameplate and fails closed otherwise.
+assert A.Explosive.enabled is True and A.Explosive.npcName=='Взрывчатка скверны'
 assert A.Explosive.marker=='#80FF00'
 lua.execute("frameCountBefore=#frames")
 A.UpdateExplosiveMarker()
