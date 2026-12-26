@@ -137,6 +137,8 @@ assert 'ExplosiveScanIntervalMs=50' in code and 'ExplosiveClickCooldownMs=150' i
 assert 'ClickClientAsync' in code and 'Task.Delay(40,cancellationToken)' in native
 assert 'unitFrame.healthBar or unitFrame.HealthBar' in addon
 assert 'A.diag.explosiveTargetState' in addon
+assert 'A.IsTextInputBlocked' in addon and 'input-focus-check-unavailable' in addon
+assert 'markerFrame:SetPoint(\'CENTER\',UIParent,\'BOTTOMLEFT\',cx,cy)' in addon
 assert 'name==wanted or name:lower()==wanted:lower()' in addon
 assert "name:find(wanted" not in addon
 assert 'ApixTargetConfig =' in target_config
