@@ -82,7 +82,7 @@
      <TextBlock x:Name="PageSubtitle" Text="Управление профилем и автоматическим вводом" FontSize="11" Foreground="#7E9EAF" Margin="0,4,0,0"/>
     </StackPanel>
     <Border Grid.Column="1" Background="#0B2130" BorderBrush="#2C5870" BorderThickness="1" CornerRadius="7" Padding="11,6" VerticalAlignment="Center">
-     <StackPanel Orientation="Horizontal"><Rectangle Width="6" Height="6" Fill="#C9A25A" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/><TextBlock Text="&#160;APIX 0.12.1&#160;&#160;/&#160;&#160;LEGION" Foreground="#93C6D6" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Rectangle Width="6" Height="6" Fill="#C9A25A" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/><TextBlock Text="&#160;APIX 0.13.0&#160;&#160;/&#160;&#160;LEGION" Foreground="#93C6D6" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
     </Border>
    </Grid>
    <Border Grid.Row="1" Height="1" Background="{StaticResource HeaderDivider}" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="26,0,26,0"/>
@@ -195,6 +195,36 @@
      </Grid>
      <TextBox x:Name="LogText" Grid.Row="1" IsReadOnly="True" IsReadOnlyCaretVisible="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontFamily="Consolas" FontSize="11" Foreground="#B3CDD9" VerticalContentAlignment="Top" ToolTip="Ctrl+A — выделить всё, Ctrl+C — копировать выделенное"/>
      <TextBlock x:Name="LogCopyStatus" Grid.Row="2" Foreground="#67DACF" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap"/>
+
+     <!-- Target selection -->
+     <ScrollViewer x:Name="TargetSelectionPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+       <Border Style="{StaticResource Panel}">
+        <StackPanel>
+         <DockPanel LastChildFill="True">
+          <StackPanel><TextBlock Text="Взрывоопасный" Style="{StaticResource SectionTitle}"/><TextBlock Text="Поиск и выбор NPC по точному имени неймплейта" Style="{StaticResource Muted}" Margin="0,5,0,0"/></StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+           <TextBlock x:Name="TargetEnabledStateLabel" Text="ВЫКЛ" Foreground="#8FAABE" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+           <ToggleButton x:Name="ExplosiveTargetEnabledBox" Style="{StaticResource TargetSwitch}" IsChecked="False" Checked="TargetEnabled_Changed" Unchecked="TargetEnabled_Changed"/>
+          </StackPanel>
+         </DockPanel>
+         <Border Height="1" Background="#1C3547" Margin="0,16,0,14"/>
+         <TextBlock Text="ИМЯ NPC В ИГРЕ" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
+         <TextBox x:Name="ExplosiveNpcNameBox" Text="Взрывчатка скверны" MaxLength="100" ToolTip="Введи имя так, как оно отображается над NPC в WoW."/>
+         <TextBlock Text="Имя сравнивается с UnitName неймплейта. Используется точное совпадение, без поиска по части слова, чтобы не выбрать постороннего NPC." Style="{StaticResource Muted}" Margin="0,9,0,0"/>
+         <WrapPanel Margin="0,17,0,0"><Button Content="Сохранить и передать в аддон" Click="SaveTargetConfig_Click" Style="{StaticResource AccentButton}"/></WrapPanel>
+         <TextBlock x:Name="TargetConfigStatusLabel" Text="Настройки ещё не применены к аддону." Style="{StaticResource Muted}" Margin="0,12,0,0"/>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Panel}" Margin="0,13,0,0">
+        <StackPanel>
+         <TextBlock Text="Применение настроек" Style="{StaticResource SectionTitle}"/>
+         <TextBlock Text="1. Включи поиск и введи имя NPC.&#10;2. Нажми «Сохранить и передать в аддон».&#10;3. В игре введи /reload.&#10;4. После загрузки аддона он начнёт отслеживать видимые неймплейты с этим именем." Style="{StaticResource Muted}" Margin="0,9,0,0"/>
+         <TextBlock Text="Когда цель появляется, аддон выставляет прозрачный для мыши маркер в области её полосы здоровья. Desktop находит координаты маркера и кликает по нему; после подтверждения target выбор прекращается и обычная ротация продолжается." Style="{StaticResource Muted}" Margin="0,10,0,0"/>
+        </StackPanel>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
     </Grid>
    </Grid>
   </Grid>
