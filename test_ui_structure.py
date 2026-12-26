@@ -20,7 +20,7 @@ by_name={e.attrib[x+'Name']:e for e in xaml.iter() if x+'Name' in e.attrib}
 assert xaml.attrib['Width']=='1040' and xaml.attrib['Height']=='740'
 assert xaml.attrib.get('MinWidth')=='820' and xaml.attrib.get('MinHeight')=='610'
 
-# Navigation and pages: five pages, no accounts/login surface anywhere.
+# Navigation and pages: six pages, no accounts/login surface anywhere.
 for name in ('OverviewPage','ProfilesPage','TargetSelectionPage','SettingsPage','ActionsPage','JournalPage',
              'NavOverview','NavProfiles','NavTargets','NavSettings','NavActions','NavJournal',
              'PageTitle','PageSubtitle','ProfileList','ProfileCountOverview',
@@ -124,6 +124,8 @@ assert 'Аддон Apix 0.7.0' in raw
 assert 'x:Name="NavTargets"' in raw and 'Tag="targets"' in raw
 assert 'x:Name="TargetSelectionPage"' in raw
 assert 'x:Name="ExplosiveTargetEnabledBox"' in raw and 'TargetSwitch' in raw
+assert 'Checked="TargetEnabled_Changed"' in raw and 'Unchecked="TargetEnabled_Changed"' in raw
+assert re.search(r'TargetEnabled_Changed\\s*\\(',code)
 assert 'x:Name="ExplosiveNpcNameBox"' in raw and 'MaxLength="100"' in raw
 assert 'SaveTargetConfig_Click' in raw and 'AddonInstaller.WriteTargetConfig' in code
 assert 'TargetConfigWriter.NormalizeNpcName' in code
@@ -148,4 +150,4 @@ assert 'ValidateGameInstallation(true)' in code
 assert 'EnsureGameReady(out string setupProblem)' in code
 assert 'SaveGameRoot(' in code and 'ReadSavedGameRoot(' in code
 
-print('PASS: navigation/pages, handler resolution, removed auto-login surface, assets, journal, profile auto-select and 5 ms contract (static only; Windows/WPF not tested).')
+print('PASS: navigation/pages, target config wiring, exact NPC matching, addon install preservation, handler resolution and existing profile/input contracts (static only; Windows/WPF not tested).')
