@@ -571,6 +571,14 @@ public partial class MainWindow : Window
         } catch(Exception ex) { Log("Автовыбор профиля: "+ex.Message); }
         finally { _passiveScanBusy=false; }
     }
+    private void WindowMinimize_Click(object sender,RoutedEventArgs e) => WindowState=WindowState.Minimized;
+    private void WindowMaximize_Click(object sender,RoutedEventArgs e)
+    {
+        WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
+        WindowMaximizeButton.Content=WindowState==WindowState.Maximized?"❐":"□";
+    }
+    private void WindowClose_Click(object sender,RoutedEventArgs e) => Close();
+
     private void Navigation_Click(object sender,RoutedEventArgs e)
     {
         if(sender is not Button button) return;
