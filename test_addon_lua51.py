@@ -31,7 +31,7 @@ function mkframe() local f={shown=true,alpha=1}
  function f:CreateTexture() return {SetAllPoints=function() end,SetColorTexture=function(self,r,g,b,a) self.r=r;self.g=g;self.b=b;self.a=a end} end
  return f end
 UIParent=mkframe(); frames={}
-function CreateFrame(k,n,p,t) local f=mkframe(); frames[#frames+1]=f; if n then _G[n]=f end; return f end
+function CreateFrame(k,n,p,t) local f=mkframe(); f.parent=p; frames[#frames+1]=f; if n then _G[n]=f end; return f end
 slots={}; bindings={}; macro={}
 function GetActionInfo(i) local v=slots[i]; if v then return v[1],v[2] end end
 function GetBindingKey(cmd) local v=bindings[cmd]; if v then return v[1],v[2] end end
