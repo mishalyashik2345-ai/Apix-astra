@@ -666,16 +666,18 @@ public partial class MainWindow : Window
     {
         _explosiveMode=ExplosiveTargetEnabledBox.IsChecked==true;
         TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
-        TargetEnabledStateLabel.Foreground=new System.Windows.Media.SolidColorBrush(
-            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_explosiveMode?"#55DDEB":"#8FAABE"));
+        TargetEnabledStateLabel.Foreground=_explosiveMode
+            ?new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85,221,235))
+            :new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(143,170,190));
     }
     private void UpdateTargetControls()
     {
         ExplosiveTargetEnabledBox.IsChecked=_explosiveMode;
         ExplosiveNpcNameBox.Text=_explosiveNpcName;
         TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
-        TargetEnabledStateLabel.Foreground=new System.Windows.Media.SolidColorBrush(
-            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_explosiveMode?"#55DDEB":"#8FAABE"));
+        TargetEnabledStateLabel.Foreground=_explosiveMode
+            ?new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85,221,235))
+            :new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(143,170,190));
     }
     private void SaveTargetConfig_Click(object sender,RoutedEventArgs e)
     {
