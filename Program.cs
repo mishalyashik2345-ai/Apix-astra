@@ -255,7 +255,7 @@ try {
     Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))=="user target config","installer preserves user target config");
     string writtenTarget=AddonInstaller.WriteTargetConfig(game,true,"NPC Test");
     string targetLua=File.ReadAllText(writtenTarget);
-    Check(targetLua.Contains("enabled = true") && targetLua.Contains("npcName = \\"NPC Test\\""),"target config writes enabled state and exact NPC name");
+    Check(targetLua.Contains("enabled = true") && targetLua.Contains("npcName = \"NPC Test\""),"target config writes enabled state and exact NPC name");
     string savedTargetConfig=targetLua;
     Check(AddonInstaller.Install(Path.Combine(game,"Interface","AddOns"),bundle)==addonTarget,"install when AddOns directory selected");
     Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))==savedTargetConfig,"addon upgrade preserves desktop target settings");
