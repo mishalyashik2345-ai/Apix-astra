@@ -664,6 +664,11 @@ public partial class MainWindow : Window
     }
     private void TargetEnabled_Changed(object sender,RoutedEventArgs e)
     {
+        if(_armed || _startInProgress) {
+            ExplosiveTargetEnabledBox.IsChecked=_explosiveMode;
+            TargetConfigStatusLabel.Text="Останови Desktop Apix перед изменением режима выбора цели.";
+            return;
+        }
         _explosiveMode=ExplosiveTargetEnabledBox.IsChecked==true;
         TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
         TargetEnabledStateLabel.Foreground=_explosiveMode
@@ -742,14 +747,14 @@ public partial class MainWindow : Window
         if(hit is null) {
             if(_explosiveDetectionState!="marker-not-found") {
                 _explosiveDetectionState="marker-not-found";
-                Log($"Взрывоопасный: зелёный маркер не найден в захваченном кадре {frame.Width}×{frame.Height}; клик не выполняется.");
+                Log($"Выбор цели: маркер NPC «{_explosiveNpcName}» не найден в кадре {frame.Width}×{frame.Height}; клик не выполняется.");
             }
             return;
         }
         var target=hit.Value;
         if(_explosiveDetectionState!="marker-found") {
             _explosiveDetectionState="marker-found";
-            Log($"Взрывоопасный: маркер обнаружен в кадре {frame.Width}×{frame.Height}, координаты клиента ({target.CenterX},{target.CenterY}), пикселей={target.Pixels}.");
+            Log($"Выбор цели: NPC «{_explosiveNpcName}» обнаружен в кадре {frame.Width}×{frame.Height}, координаты клиента ({target.CenterX},{target.CenterY}), пикселей={target.Pixels}.");
         }
         if(now-_lastExplosiveClick<ExplosiveClickCooldownMs) return;
 
@@ -764,7 +769,7 @@ public partial class MainWindow : Window
             var (click,clickError)=await Native.ClickClientAsync(game,target.CenterX,target.CenterY,cts.Token);
             if(cts.IsCancellationRequested || epoch!=_safetyEpoch || !_armed || !_explosiveMode || _dryRun || !ReferenceEquals(_window,game)) return;
             if(click==InputSendResult.Sent) {
-                Log($"Взрывоопасный: клик отправлен по health bar неймплейта ({target.CenterX},{target.CenterY}); ожидаю подтверждение выбора цели.");
+                Log($"Выбор цели: клик по NPC «{_explosiveNpcName}» отправлен ({target.CenterX},{target.CenterY}); ожидаю подтверждение WoW.");
             } else if(click==InputSendResult.FocusLost) {
                 if(!PauseIfUnavailable()) EnterFocusPause();
             } else {
