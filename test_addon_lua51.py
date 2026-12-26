@@ -66,7 +66,9 @@ slots[6]={'spell',188443}; bindings.ACTIONBUTTON6={'H'}; ActionButton6.shown=fal
 ''')
 A = lua.table()
 load = lua.eval('function(code, name, A) return assert(loadstring(code))(name,A) end')
-for name in ['Utils.lua','Config.lua','ColorManager.lua','Identity.lua','HekiliReader.lua','Bindings.lua','Diagnostics.lua','PixelRenderer.lua','Commands.lua','Core.lua']:
+for name in ['Utils.lua','TargetConfig.lua','Config.lua','ColorManager.lua','Identity.lua','HekiliReader.lua','Bindings.lua','Diagnostics.lua','PixelRenderer.lua','Commands.lua','Core.lua']:
+    if name=='Config.lua':
+        lua.execute("ApixTargetConfig.enabled=true; ApixTargetConfig.npcName='Взрывчатка скверны'")
     load((root/name).read_text(), 'Apix', A)
 lua.execute("frames[#frames].OnEvent(frames[#frames], 'ADDON_LOADED','Apix')")
 # Explosive targeting must discover visible nameplates beyond the old 1..20 limit.
@@ -83,6 +85,20 @@ function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка
 marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return frames[#frames].parent==explosiveHealthBar and frames[#frames].shown end")(A)
 assert marker_found, 'explosive marker should attach to the clickable health bar of the matching visible nameplate beyond token 20'
 assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
+assert A.diag.explosiveEnabled is True and A.diag.explosiveNpcName=='Взрывчатка скверны'
+# The switch must hide the marker, and partial name matches must never select another NPC.
+A.Explosive.enabled=False
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'disabled target rule must hide marker'
+A.Explosive.enabled=True
+lua.execute("function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны (усиленная)' end return 'Other' end")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'partial NPC name must not match'
+assert A.diag.explosiveTargetState=='no-visible-unmatched-nameplate'
+# Exact NPC name matches again after config is restored.
+lua.execute("function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is True, 'exact NPC name must restore marker'
 # Restore player identity after the nameplate-specific UnitName mock.
 lua.execute("function UnitName() return 'Test',nil end")
 assert A.ResolveSpellAlias(115356) == 17364
