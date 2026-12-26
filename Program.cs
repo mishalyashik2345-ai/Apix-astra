@@ -253,7 +253,7 @@ try {
     string destination=AddonInstaller.Install(game,bundle);
     Check(destination==addonTarget && AddonInstaller.Files.Where(n=>n!="TargetConfig.lua").All(n=>File.ReadAllBytes(Path.Combine(addonTarget,n)).SequenceEqual(bundle[n])),"install addon files");
     Check(File.ReadAllText(Path.Combine(addonTarget,"TargetConfig.lua"))=="user target config","installer preserves user target config");
-    string writtenTarget=AddonInstaller.WriteTargetConfig(game,true,"NPC \\"Test\\" \\\\ Path");
+    string writtenTarget=AddonInstaller.WriteTargetConfig(game,true,"NPC Test");
     string targetLua=File.ReadAllText(writtenTarget);
     Check(targetLua.Contains("enabled = true") && targetLua.Contains("npcName = \\"NPC \\\\"Test\\\\" \\\\\\\\ Path\\""),"target config safely escapes name and writes enabled state");
     string savedTargetConfig=targetLua;
@@ -301,7 +301,7 @@ Check(renderedTarget.Contains("enabled = true") && renderedTarget.Contains("npcN
 Check(TargetConfigWriter.Render(false,"NPC").Contains("enabled = false"),"target config serializes disabled state");
 Check(TargetConfigWriter.Render(true,"NPC \\"Test\\" \\\\ Path").Contains("npcName = \"NPC \\\\"Test\\\\" \\\\\\\\ Path\""),"target config escapes Lua quotes and slashes");
 try { TargetConfigWriter.NormalizeNpcName("  "); throw new Exception("expected empty NPC rejection"); } catch(ArgumentException) { passed++; }
-try { TargetConfigWriter.NormalizeNpcName("NPC\\nInjected = true"); throw new Exception("expected control character rejection"); } catch(ArgumentException) { passed++; }
+try { TargetConfigWriter.NormalizeNpcName("NPC"+(char)10+"Injected = true"); throw new Exception("expected control character rejection"); } catch(ArgumentException) { passed++; }
 string shellXaml=File.ReadAllText(Path.Combine(fixtureDir.FullName,"MainWindow.xaml"));
 Check(shellXaml.Contains("Аддон Apix "+AddonInstaller.RequiredVersion),"shell addon badge follows RequiredVersion");
 Check(shellXaml.Contains("x:Name=\"NavTargets\"") && shellXaml.Contains("x:Name=\"TargetSelectionPage\""),"dedicated target selection navigation page exists");
