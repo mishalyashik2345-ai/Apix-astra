@@ -224,12 +224,21 @@ function A.UpdateExplosiveMarker()
         elseif anchor==unitFrame.name or anchor==unitFrame.Name then anchorKind='name'
         else anchorKind='unitFrame' end
     end
+    local centerOk,cx,cy=pcall(anchor.GetCenter,anchor)
+    if not centerOk or type(cx)~='number' or type(cy)~='number' then
+        A.diag.explosiveUnit=unit
+        A.diag.explosiveAnchor=anchorKind
+        A.diag.explosiveTargetState='nameplate-center-unavailable'
+        hideExplosiveMarker()
+        return
+    end
     A.diag.explosiveUnit=unit
     A.diag.explosiveAnchor=anchorKind
     A.diag.explosiveTargetState='not-selected'
-    markerFrame:SetParent(anchor)
+    -- Keep the marker parented to UIParent rather than the protected nameplate
+    -- frame. Repositioning an unprotected overlay is safe during combat lockdown.
     markerFrame:ClearAllPoints()
-    markerFrame:SetPoint('CENTER',anchor,'CENTER',0,0)
+    markerFrame:SetPoint('CENTER',UIParent,'BOTTOMLEFT',cx,cy)
     markerFrame:Show()
 end
 local function update(elapsed)
