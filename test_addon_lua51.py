@@ -99,6 +99,14 @@ assert A.diag.explosiveTargetState=='no-visible-unmatched-nameplate'
 lua.execute("function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end")
 A.UpdateExplosiveMarker()
 assert lua.eval("frames[#frames].shown") is True, 'exact NPC name must restore marker'
+# Marker is also suppressed while any edit box/chat input has focus.
+lua.execute("keyboardFocus=ChatFrame1EditBox")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is False, 'chat focus must suppress target clicks'
+assert A.diag.explosiveTargetState.startswith('input-focus-blocked')
+lua.execute("keyboardFocus=nil")
+A.UpdateExplosiveMarker()
+assert lua.eval("frames[#frames].shown") is True, 'marker returns after chat focus clears'
 # Restore player identity after the nameplate-specific UnitName mock.
 lua.execute("function UnitName() return 'Test',nil end")
 assert A.ResolveSpellAlias(115356) == 17364
