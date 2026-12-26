@@ -1,8 +1,6 @@
-<Window x:Class="Apix.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="APiX Desktop" WindowStyle="None" ResizeMode="CanResize" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen"
-        shell:WindowChrome.WindowChrome="{StaticResource ApixWindowChrome}">
+<Window x:Class="Apix.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="APiX Desktop" WindowStyle="None" ResizeMode="CanResize" Height="740" Width="1040" MinHeight="610" MinWidth="820" Background="#060B14" Foreground="#DCEBF7" FontFamily="Segoe UI" Icon="pack://application:,,,/Apix.App;component/apix.ico" WindowStartupLocation="CenterScreen">
  <Window.Resources>
-  <shell:WindowChrome x:Key="ApixWindowChrome" CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
   <LinearGradientBrush x:Key="PanelBrush" StartPoint="0,0" EndPoint="0.4,1"><GradientStop Color="#101F2E" Offset="0"/><GradientStop Color="#0B1622" Offset="0.55"/><GradientStop Color="#09131D" Offset="1"/></LinearGradientBrush>
   <SolidColorBrush x:Key="BorderBrushDark" Color="#1D3547"/>
   <LinearGradientBrush x:Key="AccentBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0EA5C9" Offset="0"/><GradientStop Color="#22D3EE" Offset="1"/></LinearGradientBrush>
