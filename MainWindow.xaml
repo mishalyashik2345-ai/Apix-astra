@@ -39,6 +39,37 @@
    <Setter Property="Foreground" Value="#CDE4F2"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="Box" Background="#07141F" BorderBrush="#42657A" BorderThickness="1" CornerRadius="3" Width="17" Height="17"><Path x:Name="Mark" Data="M 2,7 L 5.5,10.5 L 12,3" Stroke="#DFFFFF" StrokeThickness="2" Visibility="Collapsed"/></Border><ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="#087D9F"/><Setter TargetName="Box" Property="BorderBrush" Value="#43DDED"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="TargetSwitch" TargetType="{x:Type ToggleButton}">
+   <Setter Property="Width" Value="54"/>
+   <Setter Property="Height" Value="28"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Focusable" Value="False"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="{x:Type ToggleButton}">
+      <Border x:Name="Track" Width="54" Height="28" CornerRadius="14" Background="#263B4B" BorderBrush="#426176" BorderThickness="1">
+       <Grid>
+        <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="#DCEBF7" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+       </Grid>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Track" Property="Background" Value="#087D9F"/>
+        <Setter TargetName="Track" Property="BorderBrush" Value="#43DDED"/>
+        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+        <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Track" Property="BorderBrush" Value="#67E8F9"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="Track" Property="Opacity" Value="0.45"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#0E2130"/><Setter Property="Foreground" Value="#83A7BB"/><Setter Property="Padding" Value="9,9"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Setter Property="BorderBrush" Value="#1C3749"/></Style>
   <Style TargetType="DataGridRow"><Setter Property="Background" Value="#0B1825"/><Setter Property="Foreground" Value="#D5EAF6"/><Setter Property="MinHeight" Value="34"/><Setter Property="BorderBrush" Value="#142B3A"/><Setter Property="BorderThickness" Value="0,0,0,1"/><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#11303F"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#16506A"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
   <Style TargetType="DataGridCell"><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="7,4"/><Setter Property="VerticalContentAlignment" Value="Center"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#16506A"/><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers></Style>
