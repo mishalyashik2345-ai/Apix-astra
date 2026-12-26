@@ -31,6 +31,7 @@ jobs:
           python3 test_addon.py
 
   publish-win-x64:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
