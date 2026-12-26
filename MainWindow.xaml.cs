@@ -666,7 +666,8 @@ public partial class MainWindow : Window
     {
         _explosiveMode=ExplosiveTargetEnabledBox.IsChecked==true;
         TargetEnabledStateLabel.Text=_explosiveMode?"ВКЛ":"ВЫКЛ";
-        TargetEnabledStateLabel.Foreground=(System.Windows.Media.Brush)FindResource(_explosiveMode?"AccentBrush":"Muted");
+        TargetEnabledStateLabel.Foreground=new System.Windows.Media.SolidColorBrush(
+            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_explosiveMode?"#55DDEB":"#8FAABE"));
     }
     private void UpdateTargetControls()
     {
