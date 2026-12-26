@@ -96,7 +96,7 @@ function A.Command(input)
         printIdentity()
     elseif cmd=='debug' then
         local ok,text=pcall(A.BuildDiagnostics)
-        if not ok then text='APIX DIAGNOSTICS v0.6.4: СБОЙ СБОРКИ\n'..tostring(text)..'\nПроверьте, что все файлы аддона обновлены.' end
+        if not ok then text='APIX DIAGNOSTICS v0.7.0: СБОЙ СБОРКИ\n'..tostring(text)..'\nПроверьте, что все файлы аддона обновлены.' end
         local shown,windowError=pcall(ShowCopyWindow,text,'Apix: диагностика')
         if not shown then A.Print('Ошибка окна диагностики: '..tostring(windowError)); A.Print(text); return end
         A.Print('Открыта диагностика. Ctrl+A, Ctrl+C. Отчёт содержит имя персонажа и мир.')
