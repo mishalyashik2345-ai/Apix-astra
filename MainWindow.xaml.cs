@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Win32;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Apix.Core;
 
@@ -65,7 +66,9 @@ public partial class MainWindow : Window
     private const int HotkeyId=3141;
     public MainWindow()
     {
-        InitializeComponent(); TriggerGrid.ItemsSource=_rows; ProfileList.ItemsSource=_profileCards;
+        InitializeComponent();
+        WindowChrome.SetWindowChrome(this,new WindowChrome { CaptionHeight=0, ResizeBorderThickness=new Thickness(6), GlassFrameThickness=new Thickness(0), CornerRadius=new CornerRadius(0) });
+        TriggerGrid.ItemsSource=_rows; ProfileList.ItemsSource=_profileCards;
         _rows.CollectionChanged+=(_,_)=>ActionCountOverview.Text=_rows.Count.ToString();
         _timer.Tick+=Tick;
         _discoveryTimer.Tick+=(_,_)=> { AutoFindWindows(); TrySelectProfileWhenIdle(); };
