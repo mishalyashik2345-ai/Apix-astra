@@ -381,4 +381,5 @@ lua.execute("assert(not testMarker.shown,'marker hides immediately after WoW con
 lua.execute("function UnitExists(u) return false end")
 A.UpdateExplosiveMarker()
 lua.execute("assert(not testMarker.shown,'marker hides when the target nameplate is gone')")
+# Regression coverage: visible-frame token fields, event-cached tokens and nameplate anchor fallback.
 print('OK: Lua 5.1 mocks: bindings/macros/alias/colour/JSON/chat guard, Hekili auto display and explosive marker')
