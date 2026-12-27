@@ -136,7 +136,8 @@ local function explosivePlate()
     local selectedPlate,selectedUnit
     local function consider(unit,plate)
         if not isExplosiveUnit(unit,cfg) then return nil end
-        plate=plate or plateForUnit(unit)
+        local suffix=unit:sub(10)
+        plate=plate or plateForUnit(unit) or _G['NamePlate'..suffix] or _G[unit]
         if not plate then return nil end
         if alreadySelected(unit) then
             selectedPlate=selectedPlate or plate
