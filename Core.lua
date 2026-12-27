@@ -13,10 +13,9 @@ f:SetScript('OnEvent',function(self,event,name)
         A.Print('Загружен. /apix scan, /apix hekili, /apix identity. Координаты UI требуют калибровки.')
     elseif event=='UPDATE_CHAT_WINDOWS' and A.InstallChatFocusHooks then
         A.InstallChatFocusHooks()
-    elseif (event=='NAME_PLATE_UNIT_ADDED' or event=='NAME_PLATE_UNIT_REMOVED') and A.UpdateExplosiveMarker then
-        -- React immediately to nameplate lifecycle changes; OnUpdate remains a
-        -- short-interval fallback for nameplate addons that recycle frames.
-        local ok,err=pcall(A.UpdateExplosiveMarker)
+    elseif (event=='NAME_PLATE_UNIT_ADDED' or event=='NAME_PLATE_UNIT_REMOVED') and A.TrackExplosiveNameplateEvent then
+        -- Preserve the event token when the visible-frame list is empty or incomplete.
+        local ok,err=pcall(A.TrackExplosiveNameplateEvent,event,name)
         if not ok then A.DiagError('explosive nameplate event',err) end
     elseif A.identityTexture and (event=='PLAYER_ENTERING_WORLD' or (event=='PLAYER_SPECIALIZATION_CHANGED' and (not name or name=='player'))) then
         -- Clear immediately; wait for the next frame for stable specialization data.
