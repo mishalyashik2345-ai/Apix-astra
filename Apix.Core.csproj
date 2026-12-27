@@ -21,5 +21,6 @@
     <Compile Include="WindowDiscoveryRules.cs" />
     <Compile Include="AddonInstaller.cs" />
     <Compile Include="ExplosiveTargeting.cs" />
+    <Compile Include="TargetConfigWriter.cs" />
   </ItemGroup>
 </Project>

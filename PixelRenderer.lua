@@ -75,58 +75,221 @@ function A.RefreshIdentity()
     A.currentIdentity=d; A.identityError=why
     paint(A.identityTexture,d and d.color,'identity')
 end
--- «Взрывоопасный»: mark the first visible target nameplate so the desktop can
--- click its coordinates. Fail closed: any error hides the marker and is logged.
+-- Name-based target selector. The desktop writes the exact localized NPC name
+-- to TargetConfig.lua; no affix-name guessing, partial matches, Tab or macros.
 local markerFrame
+local visibleNameplateUnits={}
+local function normalizedNpcName(value)
+    if type(value)~='string' then return '' end
+    return value:gsub('^%s+',''):gsub('%s+$','')
+end
+local function isExplosiveUnit(unit,cfg)
+    if cfg.enabled~=true or type(unit)~='string' then return false end
+    local wanted=normalizedNpcName(cfg.npcName)
+    if wanted=='' or type(UnitExists)~='function' or type(UnitName)~='function' then return false end
+    local existsOk,exists=pcall(UnitExists,unit)
+    if not existsOk or not exists then return false end
+    if type(UnitIsDeadOrGhost)=='function' then
+        local ok,dead=pcall(UnitIsDeadOrGhost,unit)
+        if ok and dead then return false end
+    end
+    if type(UnitCanAttack)=='function' then
+        local ok,attackable=pcall(UnitCanAttack,'player',unit)
+        if ok and attackable==false then return false end
+    end
+    local nameOk,name=pcall(UnitName,unit)
+    if not nameOk or type(name)~='string' or name=='' then return false end
+    -- Exact match is intentional: substring matching can select a different NPC.
+    -- The second comparison only normalizes ASCII case; Cyrillic remains exact.
+    return name==wanted or name:lower()==wanted:lower()
+end
+local function plateForUnit(unit)
+    if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlateForUnit)=='function' then
+        local ok,plate=pcall(C_NamePlate.GetNamePlateForUnit,unit)
+        if ok and plate then return plate end
+    end
+    return nil
+end
+-- Legion nameplate frames differ between Blizzard UI builds and replacement addons.
+local function unitForPlate(plate)
+    if type(plate)~='table' and type(plate)~='userdata' then return nil end
+    local unit=plate.unitToken or plate.namePlateUnitToken
+    local frame=plate.UnitFrame
+    if type(unit)~='string' and frame then
+        unit=frame.unit or frame.unitToken or frame.namePlateUnitToken
+    end
+    if type(unit)~='string' and type(plate.GetUnit)=='function' then
+        local ok,value=pcall(plate.GetUnit,plate)
+        if ok then unit=value end
+    end
+    if type(unit)=='string' and unit:sub(1,9)=='nameplate' and tonumber(unit:sub(10)) then return unit end
+    return nil
+end
+local function alreadySelected(unit)
+    if type(UnitIsUnit)~='function' then return false end
+    local ok,selected=pcall(UnitIsUnit,'target',unit)
+    return ok and selected==true
+end
 local function explosivePlate()
     local cfg=A.Explosive
-    for i=1,20 do
-        local unit='nameplate'..i
-        local plate
-        if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlateForUnit)=='function' then
-            local ok,result=pcall(C_NamePlate.GetNamePlateForUnit,unit)
-            if ok then plate=result end
+    if type(cfg)~='table' or cfg.enabled~=true then return nil end
+    local selectedPlate,selectedUnit
+    local function consider(unit,plate)
+        if not isExplosiveUnit(unit,cfg) then return nil end
+        local suffix=unit:sub(10)
+        plate=plate or plateForUnit(unit) or _G['NamePlate'..suffix] or _G[unit]
+        if not plate then return nil end
+        if alreadySelected(unit) then
+            selectedPlate=selectedPlate or plate
+            selectedUnit=selectedUnit or unit
+            return nil
         end
-        if not plate then plate=_G[unit] end
-        if plate and type(UnitExists)=='function' and UnitExists(unit) then
-            local name=UnitName(unit)
-            if type(name)=='string' and name~='' then
-                local lowered=name:lower()
-                local object=cfg.object:lower()
-                if lowered==object or lowered:find(object,1,true) or lowered==cfg.affix:lower() then
-                    return plate
+        return plate,unit
+    end
+    -- First use the visible-frame list, but do not assume one specific token field.
+    if type(C_NamePlate)=='table' and type(C_NamePlate.GetNamePlates)=='function' then
+        local ok,plates=pcall(C_NamePlate.GetNamePlates)
+        if ok and type(plates)=='table' then
+            for _,plate in pairs(plates) do
+                local unit=unitForPlate(plate)
+                if unit then
+                    local found,foundUnit=consider(unit,plate)
+                    if found then return found,foundUnit end
                 end
             end
         end
     end
+    -- Preserve event-provided tokens if GetNamePlates() is empty or partial.
+    for unit in pairs(visibleNameplateUnits) do
+        local found,foundUnit=consider(unit)
+        if found then return found,foundUnit end
+    end
+    -- Last-resort scan for Legion's recycled nameplate unit tokens.
+    for i=1,40 do
+        local unit='nameplate'..i
+        local found,foundUnit=consider(unit)
+        if found then return found,foundUnit end
+    end
+    if selectedPlate and selectedUnit then return selectedPlate,selectedUnit end
+end
+local function hideExplosiveMarker()
+    if markerFrame then markerFrame:Hide() end
 end
 function A.UpdateExplosiveMarker()
     local cfg=A.Explosive
-    if type(cfg)~='table' then return end
-    local plate=explosivePlate()
-    if not plate then
-        if markerFrame then markerFrame:Hide() end
+    A.diag.explosiveEnabled=type(cfg)=='table' and cfg.enabled==true or false
+    A.diag.explosiveNpcName=type(cfg)=='table' and cfg.npcName or ''
+    -- Never leave a target marker active while the player is typing in chat
+    -- or another edit box. If focus detection errors, fail closed.
+    if type(A.IsTextInputBlocked)=='function' then
+        local focusOk,blocked,reason=pcall(A.IsTextInputBlocked)
+        if not focusOk or blocked then
+            A.diag.explosiveUnit='input-blocked'
+            A.diag.explosiveAnchor='none'
+            A.diag.explosiveTargetState=not focusOk and 'input-focus-check-error' or ('input-focus-blocked:'..tostring(reason))
+            hideExplosiveMarker()
+            return
+        end
+    else
+        A.diag.explosiveUnit='input-check-unavailable'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='input-focus-check-unavailable'
+        hideExplosiveMarker()
+        return
+    end
+    if type(cfg)~='table' or cfg.enabled~=true then
+        A.diag.explosiveUnit='disabled'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='disabled'
+        hideExplosiveMarker()
+        return
+    end
+    if normalizedNpcName(cfg.npcName)=='' then
+        A.diag.explosiveUnit='invalid-config'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='empty-npc-name'
+        hideExplosiveMarker()
+        return
+    end
+    local plate,unit=explosivePlate()
+    if not plate or not unit then
+        A.diag.explosiveUnit='not-found'
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='no-visible-unmatched-nameplate'
+        hideExplosiveMarker()
+        return
+    end
+    if alreadySelected(unit) then
+        A.diag.explosiveUnit=unit
+        A.diag.explosiveTargetState='selected'
+        hideExplosiveMarker()
         return
     end
     if not markerFrame then
         local r,g,b=tostring(cfg.marker or ''):match('^#(%x%x)(%x%x)(%x%x)$')
-        if not r then return end
+        if not r then
+            A.diag.explosiveTargetState='invalid-marker-colour'
+            return
+        end
         markerFrame=CreateFrame('Frame',nil,UIParent)
+        A.targetMarkerFrame=markerFrame -- read-only diagnostic handle; never exposed as a slash command
         markerFrame:SetFrameStrata('TOOLTIP'); markerFrame:SetFrameLevel(1010)
         markerFrame:EnableMouse(false)
-        markerFrame:SetSize(14,14)
+        markerFrame:SetSize(18,18)
         local texture=markerFrame:CreateTexture(nil,'OVERLAY')
         texture:SetAllPoints(markerFrame)
         texture:SetColorTexture(tonumber(r,16)/255,tonumber(g,16)/255,tonumber(b,16)/255,1)
     end
-    markerFrame:SetParent(plate)
+    -- Marker is mouse-transparent and centred on the health bar, so Windows'
+    -- left click passes through to WoW's normal secure nameplate hit target.
+    local unitFrame=plate.UnitFrame
+    local anchors={}
+    if unitFrame then
+        anchors[#anchors+1]={unitFrame.healthBar or unitFrame.HealthBar,'healthBar'}
+        anchors[#anchors+1]={unitFrame.name or unitFrame.Name,'name'}
+        anchors[#anchors+1]={unitFrame,'unitFrame'}
+    end
+    anchors[#anchors+1]={plate,'plate'}
+    local cx,cy,anchorKind
+    for _,candidate in ipairs(anchors) do
+        local frame,kind=candidate[1],candidate[2]
+        if frame and type(frame.GetCenter)=='function' then
+            local centerOk,x,y=pcall(frame.GetCenter,frame)
+            if centerOk and type(x)=='number' and type(y)=='number' then
+                cx,cy,anchorKind=x,y,kind
+                break
+            end
+        end
+    end
+    if type(cx)~='number' or type(cy)~='number' then
+        A.diag.explosiveUnit=unit
+        A.diag.explosiveAnchor='none'
+        A.diag.explosiveTargetState='nameplate-center-unavailable'
+        hideExplosiveMarker()
+        return
+    end
+    A.diag.explosiveUnit=unit
+    A.diag.explosiveAnchor=anchorKind
+    A.diag.explosiveTargetState='not-selected'
+    -- Keep the marker parented to UIParent rather than the protected nameplate
+    -- frame. Repositioning an unprotected overlay is safe during combat lockdown.
     markerFrame:ClearAllPoints()
-    markerFrame:SetPoint('CENTER',plate,'CENTER',0,0)
+    markerFrame:SetPoint('CENTER',UIParent,'BOTTOMLEFT',cx,cy)
     markerFrame:Show()
+end
+function A.TrackExplosiveNameplateEvent(event,unit)
+    if type(unit)=='string' and unit:sub(1,9)=='nameplate' and tonumber(unit:sub(10)) then
+        if event=='NAME_PLATE_UNIT_ADDED' then
+            visibleNameplateUnits[unit]=true
+        elseif event=='NAME_PLATE_UNIT_REMOVED' then
+            visibleNameplateUnits[unit]=nil
+        end
+    end
+    return A.UpdateExplosiveMarker()
 end
 local function update(elapsed)
     A.explosiveElapsed=(A.explosiveElapsed or 0)+elapsed
-    if A.explosiveElapsed>=0.1 then
+    if A.explosiveElapsed>=0.05 then
         A.explosiveElapsed=0
         local ok,why=pcall(A.UpdateExplosiveMarker)
         if not ok then A.DiagError('explosiveMarker',why); if markerFrame then markerFrame:Hide() end end

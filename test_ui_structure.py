@@ -6,6 +6,10 @@ import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parent
 window=root/'MainWindow.xaml'
 code=(root/'MainWindow.xaml.cs').read_text(encoding='utf-8')
+native=(root/'Native.cs').read_text(encoding='utf-8')
+addon=(root/'PixelRenderer.lua').read_text(encoding='utf-8')
+target_config=(root/'TargetConfig.lua').read_text(encoding='utf-8')
+config=(root/'Config.lua').read_text(encoding='utf-8')
 raw=window.read_text(encoding='utf-8')
 xaml=ET.parse(window).getroot()
 x='{http://schemas.microsoft.com/winfx/2006/xaml}'
@@ -16,9 +20,9 @@ by_name={e.attrib[x+'Name']:e for e in xaml.iter() if x+'Name' in e.attrib}
 assert xaml.attrib['Width']=='1040' and xaml.attrib['Height']=='740'
 assert xaml.attrib.get('MinWidth')=='820' and xaml.attrib.get('MinHeight')=='610'
 
-# Navigation and pages: five pages, no accounts/login surface anywhere.
-for name in ('OverviewPage','ProfilesPage','SettingsPage','ActionsPage','JournalPage',
-             'NavOverview','NavProfiles','NavSettings','NavActions','NavJournal',
+# Navigation and pages: six pages, no accounts/login surface anywhere.
+for name in ('OverviewPage','ProfilesPage','TargetSelectionPage','SettingsPage','ActionsPage','JournalPage',
+             'NavOverview','NavProfiles','NavTargets','NavSettings','NavActions','NavJournal',
              'PageTitle','PageSubtitle','ProfileList','ProfileCountOverview',
              'ActionCountOverview','RecentLogText'):
     assert name in by_name,name
@@ -30,10 +34,10 @@ for name in ('AccountsPage','NavAccounts','AccountPicker','AccountName','Account
 assert 'Tag="accounts"' not in raw
 
 assert by_name['OverviewPage'].attrib.get('Visibility','Visible')=='Visible'
-for name in ('ProfilesPage','SettingsPage','ActionsPage','JournalPage'):
+for name in ('ProfilesPage','TargetSelectionPage','SettingsPage','ActionsPage','JournalPage'):
     assert by_name[name].attrib.get('Visibility')=='Collapsed',name
 assert 'pages[i].Visibility=i==selected?Visibility.Visible:Visibility.Collapsed' in code
-assert 'FrameworkElement[] pages=[OverviewPage,ProfilesPage,SettingsPage,ActionsPage,JournalPage]' in code
+assert 'FrameworkElement[] pages=[OverviewPage,ProfilesPage,TargetSelectionPage,SettingsPage,ActionsPage,JournalPage]' in code
 
 # Every Click handler must resolve in MainWindow.xaml.cs alone (LoginUI.cs is gone).
 assert not (root/'LoginUI.cs').exists()
@@ -82,6 +86,8 @@ for name in ('StartButton','TestButton','ToggleHotkeyBox','StateLabel','ProfileL
 assert len([e for e in xaml.iter(ns+'Button') if e.attrib.get('Click')=='InstallAddon_Click'])==1
 assert len([e for e in xaml.iter(ns+'Button') if e.attrib.get('Click')=='ChooseAddonFolder_Click'])==1
 assert 'AddonInstaller.Install(root,ReadBundledAddon())' in code
+assert 'TargetConfig.lua' in (root/'Apix.toc').read_text(encoding='utf-8')
+assert 'TargetConfig.lua' in (root/'AddonInstaller.cs').read_text(encoding='utf-8')
 assert 'WindowBox' not in by_name and 'OptionsPanel' not in by_name
 assert 'ProfileStartup.Decide(_profile is not null,_profiles.Count,_profileErrors.Count>0)' in code
 assert 'if(_profile is null) ReloadProfiles()' in code
@@ -111,19 +117,32 @@ assert any(e.attrib.get('Click')=='ChooseProfile_Click' for e in xaml.iter(ns+'B
 assert any(e.attrib.get('Click')=='AutomaticProfile_Click' for e in xaml.iter(ns+'Button'))
 
 # Version badges.
-assert 'APIX 0.12.0' in raw
-assert 'Аддон Apix 0.6.7' in raw
+assert 'APIX 0.13.0' in raw
+assert 'Аддон Apix 0.7.0' in raw
 
-# «Взрывоопасный» toggle in the main menu: exact label, explicit on/off state,
-# click-based nameplate targeting (never Tab/macros) through existing capture.
-btn=by_name['ExplosiveModeButton']
-assert btn.attrib.get('Click')=='ExplosiveMode_Click'
-assert btn.attrib.get('Content')=='Взрывоопасный · ВЫКЛ'
-assert 'Взрывоопасный · ВКЛ' in code and 'Взрывоопасный · ВЫКЛ' in code
-assert re.search(r'ExplosiveMode_Click\s*\(',code)
-assert 'ExplosiveTargeting.Find' in code and 'Native.ClickClient' in code
+# Dedicated NPC target selection page writes the exact name into the installed addon.
+assert 'x:Name="NavTargets"' in raw and 'Tag="targets"' in raw
+assert 'x:Name="TargetSelectionPage"' in raw
+assert 'x:Name="ExplosiveTargetEnabledBox"' in raw and 'TargetSwitch' in raw
+assert 'Checked="TargetEnabled_Changed"' in raw and 'Unchecked="TargetEnabled_Changed"' in raw
+assert re.search(r'TargetEnabled_Changed\s*\(',code)
+assert 'x:Name="ExplosiveNpcNameBox"' in raw and 'MaxLength="100"' in raw
+assert 'SaveTargetConfig_Click' in raw and 'AddonInstaller.WriteTargetConfig' in code
+assert 'TargetConfigWriter.NormalizeNpcName' in code
+assert 'ExplosiveTargetEnabledBox.IsChecked==true' in code
+assert 'FrameworkElement[] pages=[OverviewPage,ProfilesPage,TargetSelectionPage,SettingsPage,ActionsPage,JournalPage]' in code
+assert 'ExplosiveTargeting.Find' in code and 'Native.ClickClientAsync' in code
 assert 'ExplosiveTargeting.ConflictsWith' in code
-assert 'RunExplosiveStep(now)' in code
+assert 'ExplosiveScanIntervalMs=50' in code and 'ExplosiveClickCooldownMs=150' in code
+assert 'ClickClientAsync' in code and 'Task.Delay(40,cancellationToken)' in native
+assert 'unitFrame.healthBar or unitFrame.HealthBar' in addon
+assert 'A.diag.explosiveTargetState' in addon
+assert 'A.IsTextInputBlocked' in addon and 'input-focus-check-unavailable' in addon
+assert 'markerFrame:SetPoint(\'CENTER\',UIParent,\'BOTTOMLEFT\',cx,cy)' in addon
+assert 'name==wanted or name:lower()==wanted:lower()' in addon
+assert "name:find(wanted" not in addon
+assert 'ApixTargetConfig =' in target_config
+assert 'ApixTargetConfig' in config and 'npcName=type(targetConfig.npcName)' in config
 
 # Game folder gate: first-run prompt, persisted path, addon version from the
 # single RequiredVersion source; start is blocked until the setup is valid.
@@ -133,4 +152,4 @@ assert 'ValidateGameInstallation(true)' in code
 assert 'EnsureGameReady(out string setupProblem)' in code
 assert 'SaveGameRoot(' in code and 'ReadSavedGameRoot(' in code
 
-print('PASS: navigation/pages, handler resolution, removed auto-login surface, assets, journal, profile auto-select and 5 ms contract (static only; Windows/WPF not tested).')
+print('PASS: navigation/pages, target config wiring, exact NPC matching, addon install preservation, handler resolution and existing profile/input contracts (static only; Windows/WPF not tested).')
