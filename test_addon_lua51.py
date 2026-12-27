@@ -96,12 +96,12 @@ function UnitExists(unit) return unit=='nameplate77' end
 function UnitName(unit) if unit=='nameplate77' then return 'Взрывчатка скверны' end return 'Other' end
 ''')
 A.UpdateExplosiveMarker()
-assert lua.eval("A.diag.explosiveUnit")=='nameplate77', 'namePlateUnitToken must be resolved from visible plate'
+assert A.diag.explosiveUnit=='nameplate77', 'namePlateUnitToken must be resolved from visible plate'
 lua.execute("C_NamePlate.GetNamePlates=function() return {} end; C_NamePlate.GetNamePlateForUnit=function(unit) if unit=='nameplate77' then return eventPlate end end")
 A.TrackExplosiveNameplateEvent('NAME_PLATE_UNIT_ADDED','nameplate77')
-assert lua.eval("A.diag.explosiveUnit")=='nameplate77', 'event token cache must discover targets beyond fixed token scan'
+assert A.diag.explosiveUnit=='nameplate77', 'event token cache must discover targets beyond fixed token scan'
 A.TrackExplosiveNameplateEvent('NAME_PLATE_UNIT_REMOVED','nameplate77')
-assert lua.eval("A.diag.explosiveTargetState")=='no-visible-unmatched-nameplate', 'removed nameplate token must be discarded'
+assert A.diag.explosiveTargetState=='no-visible-unmatched-nameplate', 'removed nameplate token must be discarded'
 # Restore original mock target for the remaining exact-name and focus checks.
 lua.execute(r'''
 C_NamePlate.GetNamePlates=function() return {} end
