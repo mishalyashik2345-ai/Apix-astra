@@ -86,6 +86,30 @@ marker_found=lua.eval("function(A) A.UpdateExplosiveMarker(); return A.targetMar
 assert marker_found, 'target marker should be UIParent-anchored and visible for the matching health bar beyond token 20'
 assert A.diag.explosiveAnchor=='healthBar', 'diagnostics should report the selected health-bar anchor'
 assert A.diag.explosiveEnabled is True and A.diag.explosiveNpcName=='Взрывчатка скверны'
+# Some Legion/nameplate implementations expose the token only via namePlateUnitToken
+# or lifecycle events, and the token may exceed the old fixed 1..40 scan.
+lua.execute(r'''
+eventPlate=mkframe()
+eventPlate.namePlateUnitToken='nameplate77'
+C_NamePlate.GetNamePlates=function() return {eventPlate} end
+function UnitExists(unit) return unit=='nameplate77' end
+function UnitName(unit) if unit=='nameplate77' then return 'Взрывчатка скверны' end return 'Other' end
+''')
+A.UpdateExplosiveMarker()
+assert lua.eval("A.diag.explosiveUnit")=='nameplate77', 'namePlateUnitToken must be resolved from visible plate'
+lua.execute("C_NamePlate.GetNamePlates=function() return {} end; C_NamePlate.GetNamePlateForUnit=function(unit) if unit=='nameplate77' then return eventPlate end end")
+A.TrackExplosiveNameplateEvent('NAME_PLATE_UNIT_ADDED','nameplate77')
+assert lua.eval("A.diag.explosiveUnit")=='nameplate77', 'event token cache must discover targets beyond fixed token scan'
+A.TrackExplosiveNameplateEvent('NAME_PLATE_UNIT_REMOVED','nameplate77')
+assert lua.eval("A.diag.explosiveTargetState")=='no-visible-unmatched-nameplate', 'removed nameplate token must be discarded'
+# Restore original mock target for the remaining exact-name and focus checks.
+lua.execute(r'''
+C_NamePlate.GetNamePlates=function() return {} end
+C_NamePlate.GetNamePlateForUnit=function(unit) if unit=='nameplate21' then return explosiveTestPlate end end
+function UnitExists(unit) return unit=='nameplate21' end
+function UnitName(unit) if unit=='nameplate21' then return 'Взрывчатка скверны' end return 'Other' end
+''')
+A.UpdateExplosiveMarker()
 # The switch must hide the marker, and partial name matches must never select another NPC.
 A.Explosive.enabled=False
 A.UpdateExplosiveMarker()
